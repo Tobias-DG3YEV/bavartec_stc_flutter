@@ -31,7 +31,7 @@ android {
     }
     defaultConfig {
         applicationId "de.bavartec.stc"
-        minSdkVersion 16
+        minSdkVersion 18 // flutter_secure_storage (Android Keystore) needs 18
         targetSdkVersion 29
         versionCode 1
         versionName "1.0"

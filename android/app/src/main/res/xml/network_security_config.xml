@@ -1,5 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <network-security-config>
+    <!--
+      The controller is addressed by its LAN IP address, and Android cannot scope
+      cleartext to an address range. Every request to it is HMAC-signed and its
+      secrets are encrypted at the application layer (docs/PROTOCOL.md in the
+      firmware repository). Everything on bavartec.de is HTTPS-only (below).
+    -->
     <base-config cleartextTrafficPermitted="true"/>
     <domain-config cleartextTrafficPermitted="false">
         <domain includeSubdomains="true">bavartec.de</domain>

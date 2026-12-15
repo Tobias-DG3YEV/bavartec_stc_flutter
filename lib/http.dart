@@ -3,9 +3,44 @@ import 'dart:convert';
 
 import 'package:http/http.dart';
 
+class HttpResult {
+  HttpResult(this.status, this.body);
+
+  final int status;
+  final String body;
+}
+
 class Http {
+  /// application/x-www-form-urlencoded. Keys and values are percent-encoded: a
+  /// password containing '&', '=' or '%' used to corrupt the request or inject fields.
   static String urlEncode(final Map<String, String> data) {
-    return data.entries.where((entry) => entry.value != null).map((entry) => entry.key + '=' + entry.value).join('&');
+    return data.entries
+        .where((entry) => entry.value != null)
+        .map((entry) => Uri.encodeQueryComponent(entry.key) + '=' + Uri.encodeQueryComponent(entry.value))
+        .join('&');
+  }
+
+  /// Like [response] but keeps the status code, for callers that must tell
+  /// "not paired" (403) and "bad signature" (401) from a network failure.
+  static Future<HttpResult> send(
+    final String method,
+    final String url, {
+    final String body,
+    final Map<String, String> headers,
+    final Duration timeout = const Duration(seconds: 5),
+  }) async {
+    final Future<Response> request = method == 'GET' ? get(url, headers: headers) : post(url, body: body ?? '', headers: headers);
+
+    final Response response = await request
+        .catchError(
+          (dynamic e) => null,
+        )
+        .timeout(
+          timeout,
+          onTimeout: () => null,
+        );
+
+    return response == null ? null : HttpResult(response.statusCode, response.body);
   }
 
   static Future<Response> getRequest(final String url, final Map<String, String> data) {

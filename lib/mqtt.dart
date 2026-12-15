@@ -5,6 +5,7 @@ import 'package:bavartec_stc/common.dart';
 import 'package:bavartec_stc/http.dart';
 import 'package:bavartec_stc/i18n.dart';
 import 'package:bavartec_stc/platform.dart';
+import 'package:bavartec_stc/secure.dart';
 import 'package:mqtt_client/mqtt_client.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -37,7 +38,7 @@ class MQTT {
     config.server = prefs.getString('/config/mqtt/server');
     config.port = prefs.getInt('/config/mqtt/port');
     config.user = prefs.getString('/config/mqtt/user');
-    config.pass = prefs.getString('/config/mqtt/pass');
+    config.pass = await SecureStore.readMigrating('/config/mqtt/pass');
 
     return config.server == null ? null : config;
   }
@@ -49,6 +50,10 @@ class MQTT {
 
     if (port == null || port <= 0) {
       return locale.validatePort;
+    }
+
+    if (!_transportAllowed()) {
+      return locale.validateInsecure;
     }
 
     if (server != SERVER) {
@@ -66,13 +71,38 @@ class MQTT {
     return null;
   }
 
+  /// Credentials are only sent over TLS, except to a broker on the local network.
+  /// Same rule as the firmware (stc_policy.h), which refuses anything else.
+  bool _transportAllowed() {
+    if (port == 8883 || port == 443) {
+      return true;
+    }
+
+    final String host = server.toLowerCase();
+
+    if (host.endsWith('.local')) {
+      return true;
+    }
+
+    final List<int> ip = host.split('.').map((final String part) => int.tryParse(part) ?? -1).toList();
+
+    if (ip.length != 4 || ip.any((final int part) => part < 0 || part > 255)) {
+      return false;
+    }
+
+    return ip[0] == 10 ||
+        ip[0] == 127 ||
+        (ip[0] == 172 && ip[1] >= 16 && ip[1] <= 31) ||
+        (ip[0] == 192 && ip[1] == 168);
+  }
+
   static Future<void> save(final MQTT config) async {
     final SharedPreferences prefs = await SharedPreferences.getInstance();
 
     prefs.setString('/config/mqtt/server', config?.server);
     prefs.setInt('/config/mqtt/port', config?.port);
     prefs.setString('/config/mqtt/user', config?.user);
-    prefs.setString('/config/mqtt/pass', config?.pass);
+    await SecureStore.write('/config/mqtt/pass', config?.pass);
 
     disconnect();
   }

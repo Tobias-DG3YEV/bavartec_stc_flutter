@@ -65,6 +65,46 @@ class MyLocalizations {
 
   String get configSensorWait => _get()['config']['sensor']['wait'] as String;
 
+  String get configSensorOutdoor => _get()['config']['sensor']['outdoor'] as String;
+
+  String get configSensorWaiting => _get()['config']['sensor']['waiting'] as String;
+
+  String get configSensorSet => _get()['config']['sensor']['set'] as String;
+
+  String get configSensorMismatch => _get()['config']['sensor']['mismatch'] as String;
+
+  String get configSensorAmbiguous => _get()['config']['sensor']['ambiguous'] as String;
+
+  String get configSensorNoMatch => _get()['config']['sensor']['nomatch'] as String;
+
+  String get configSensorVerifying => _get()['config']['sensor']['verifying'] as String;
+
+  String get configSensorVerified => _get()['config']['sensor']['verified'] as String;
+
+  String get configSensorVerifyFail => _get()['config']['sensor']['verifyfail'] as String;
+
+  String get configPairIntro => _get()['config']['pair']['intro'] as String;
+
+  String get configPairOpen => _get()['config']['pair']['open'] as String;
+
+  String get configPairClosed => _get()['config']['pair']['closed'] as String;
+
+  String get configPairUnreachable => _get()['config']['pair']['unreachable'] as String;
+
+  String get configPairButton => _get()['config']['pair']['button'] as String;
+
+  String get configPairForget => _get()['config']['pair']['forget'] as String;
+
+  String get configPairOk => _get()['config']['pair']['ok'] as String;
+
+  String get configPairFail => _get()['config']['pair']['fail'] as String;
+
+  String get configPairForgotten => _get()['config']['pair']['forgotten'] as String;
+
+  String get configPairRequired => _get()['config']['pair']['required'] as String;
+
+  String get configPairForgetConfirm => _get()['config']['pair']['forget-confirm'] as String;
+
   String get configWifiConnect => _get()['config']['wifi']['connect'] as String;
 
   String get configWifiFail => _get()['config']['wifi']['fail'] as String;
@@ -149,6 +189,8 @@ class MyLocalizations {
 
   String get validatePass => _get()['validate']['pass'] as String;
 
+  String get validateInsecure => _get()['validate']['insecure'] as String;
+
   String get validatePort => _get()['validate']['port'] as String;
 
   String get validateServer => _get()['validate']['server'] as String;
@@ -208,11 +250,36 @@ Please refer to our """,
         },
         'ok': "MQTT config successful",
       },
+      'pair': {
+        'button': "Pair",
+        'closed': "Pairing window closed. Hold the device button for 3 seconds.",
+        'fail': "Pairing failed. Hold the device button for 3 seconds, then try again.",
+        'forget': "Forget pairing",
+        'forget-confirm': "Remove the pairing from this app? You will need to pair again to control the device.",
+        'forgotten': "Pairing removed from this app",
+        'intro': """
+The device only accepts commands from an app it is paired with.
+To pair: hold the button on the device for 3 seconds, until the LED flashes quickly, then tap "Pair" within 2 minutes.
+Pairing replaces any earlier pairing; other phones must pair again.""",
+        'ok': "Pairing successful",
+        'open': "Pairing window open. Tap \"Pair\" now.",
+        'required': "Device not paired. Open Config > Pair.",
+        'unreachable': "Device not found",
+      },
       'sensor': {
+        'ambiguous': "Several sensors fit. Please choose yours:",
         'choose': """
 What is the outside temperature?
 Hint: Read the outside sensor temperature off your heater.""",
         'dip': "Set the switches as shown:",
+        'mismatch': "The readings do not fit the switch positions shown. Please check the switches.",
+        'nomatch': "No sensor fits this temperature. Check the temperature and the switches, then start again.",
+        'outdoor': "Outside temperature shown on your heater (°C)",
+        'set': "I have set the switches",
+        'verified': "Measurement confirmed.",
+        'verifyfail': "The measurement does not fit yet. Check that the switches are set as shown.",
+        'verifying': "Checking the measurement ...",
+        'waiting': "Waiting for the switches to be changed ...",
         'recognized': ["Your temperature sensor was recognized as ", ""],
         'start': """
 Smart Thermo Control is compatible with a great variety of temperature sensors.
@@ -269,6 +336,7 @@ Please refer to our """,
       '/about': "About Us",
       '/config': "Config",
       '/config/mqtt': "Config MQTT",
+      '/config/pair': "Pair",
       '/config/sensor': "Config Sensor",
       '/config/wifi': "Config WiFi",
       '/control': "Control",
@@ -301,6 +369,7 @@ Please refer to our """,
     'unknown': "Unknown",
     'username': "Username",
     'validate': {
+      'insecure': "unencrypted connections are only allowed to a server on your own network; use port 8883",
       'pass': "password must not be empty",
       'port': "port must be a positive integer",
       'server': "server must be a domain or IP address",
@@ -357,11 +426,36 @@ Bitte entnehmen sie unserer """,
         },
         'ok': "Konfiguration MQTT erfolgreich",
       },
+      'pair': {
+        'button': "Koppeln",
+        'closed': "Kopplungsfenster geschlossen. Halten Sie die Taste am Gerät 3 Sekunden gedrückt.",
+        'fail': "Kopplung fehlgeschlagen. Halten Sie die Taste am Gerät 3 Sekunden gedrückt und versuchen Sie es erneut.",
+        'forget': "Kopplung entfernen",
+        'forget-confirm': "Kopplung in dieser App entfernen? Zum Steuern des Geräts müssen Sie erneut koppeln.",
+        'forgotten': "Kopplung in dieser App entfernt",
+        'intro': """
+Das Gerät akzeptiert nur Befehle von einer App, mit der es gekoppelt ist.
+So koppeln Sie: Halten Sie die Taste am Gerät 3 Sekunden gedrückt, bis die LED schnell blinkt, und tippen Sie innerhalb von 2 Minuten auf "Koppeln".
+Eine neue Kopplung ersetzt die bisherige; andere Smartphones müssen erneut koppeln.""",
+        'ok': "Kopplung erfolgreich",
+        'open': "Kopplungsfenster offen. Tippen Sie jetzt auf \"Koppeln\".",
+        'required': "Gerät nicht gekoppelt. Öffnen Sie Konfiguration > Koppeln.",
+        'unreachable': "Gerät nicht gefunden",
+      },
       'sensor': {
+        'ambiguous': "Mehrere Fühler passen. Bitte wählen Sie Ihren:",
         'choose': """
 Welche Temperatur hat es gerade draußen?
 Hinweis: Lesen Sie die Außenfühlertemperatur an Ihrer Heizung ab.""",
         'dip': "Stellen Sie die Schalter wie dargestellt ein:",
+        'mismatch': "Die Messwerte passen nicht zu den gezeigten Schalterstellungen. Bitte prüfen Sie die Schalter.",
+        'nomatch': "Kein Fühler passt zu dieser Temperatur. Prüfen Sie Temperatur und Schalter und beginnen Sie erneut.",
+        'outdoor': "Außentemperatur laut Heizung (°C)",
+        'set': "Schalter sind eingestellt",
+        'verified': "Messung bestätigt.",
+        'verifyfail': "Die Messung passt noch nicht. Prüfen Sie, ob die Schalter wie dargestellt eingestellt sind.",
+        'verifying': "Messung wird geprüft ...",
+        'waiting': "Warte auf Änderung der Schalter ...",
         'recognized': ["Ihr Außenfühler wurde als ", " erkannt."],
         'start': """
 Smart Thermo Control ist kompatibel mit einer großen Vielzahl an Außenfühlern.
@@ -418,6 +512,7 @@ Bitte entnehmen sie unserer """,
       '/about': "Über Uns",
       '/config': "Konfiguration",
       '/config/mqtt': "Konfiguration MQTT",
+      '/config/pair': "Koppeln",
       '/config/sensor': "Konfiguration Sensor",
       '/config/wifi': "Konfiguration WLAN",
       '/control': "Steuerung",
@@ -450,6 +545,7 @@ Bitte entnehmen sie unserer """,
     'unknown': "Unbekannt",
     'username': "Nutzername",
     'validate': {
+      'insecure': "Unverschlüsselte Verbindungen sind nur zu einem Server im eigenen Netzwerk erlaubt; verwenden Sie Port 8883",
       'pass': "Passwort darf nicht leer sein",
       'port': "Port muss eine positive Ganzzahl sein",
       'server': "Server muss eine Domain oder IP-Adresse sein",

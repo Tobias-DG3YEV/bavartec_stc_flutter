@@ -19,7 +19,6 @@ class MainActivity : FlutterActivity(), MethodCallHandler {
     private lateinit var platform: MethodChannel
 
     private lateinit var permissions: Permissions
-    private lateinit var apConfig: APConfig
     private lateinit var mnsd: NSD
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -44,7 +43,6 @@ class MainActivity : FlutterActivity(), MethodCallHandler {
         }
 
         permissions = Permissions(this)
-        apConfig = APConfig(wifi)
         mnsd = NSD(nsd, wifi)
     }
 

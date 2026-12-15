@@ -1,5 +1,6 @@
 import 'package:bavartec_stc/api.dart';
 import 'package:bavartec_stc/platform.dart';
+import 'package:bavartec_stc/secure.dart';
 import 'package:connectivity/connectivity.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -21,7 +22,7 @@ class WiFi {
     final WiFi config = WiFi();
 
     config.ssid = prefs.getString('/config/wifi/ssid');
-    config.pass = prefs.getString('/config/wifi/pass');
+    config.pass = await SecureStore.readMigrating('/config/wifi/pass');
 
     return config.ssid == null ? null : config;
   }
@@ -30,7 +31,7 @@ class WiFi {
     final SharedPreferences prefs = await SharedPreferences.getInstance();
 
     prefs.setString('/config/wifi/ssid', config?.ssid);
-    prefs.setString('/config/wifi/pass', config?.pass);
+    await SecureStore.write('/config/wifi/pass', config?.pass);
   }
 
   Future<bool> submit() async {

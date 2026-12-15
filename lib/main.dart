@@ -5,6 +5,7 @@ import 'package:bavartec_stc/i18n.dart';
 import 'package:bavartec_stc/mqtt.dart';
 import 'package:bavartec_stc/pages/about.dart';
 import 'package:bavartec_stc/pages/config/mqtt.dart';
+import 'package:bavartec_stc/pages/config/pair.dart';
 import 'package:bavartec_stc/pages/config/sensor.dart';
 import 'package:bavartec_stc/pages/config/wifi.dart';
 import 'package:bavartec_stc/pages/control.dart';
@@ -131,6 +132,7 @@ class MyAppState<T extends StatefulWidget> extends MyBaseState<T> {
     mqtt: Light.yellow,
     sync: Light.blue,
   );
+  bool pairHintShown = false;
 
   Indicator indicator() {
     Color color;
@@ -182,6 +184,14 @@ class MyAppState<T extends StatefulWidget> extends MyBaseState<T> {
             innerContext: innerContext,
           );
           return false;
+        }
+
+        if (Api.pairingRequired && !pairHintShown) {
+          pairHintShown = true;
+          toast(
+            locale().configPairRequired,
+            innerContext: innerContext,
+          );
         }
       }
 
@@ -309,11 +319,13 @@ Map<String, Widget> routes = {
   ]),
   '/about': MyAboutPage(),
   '/config': MyIndexPage([
+    MyIndex(route: '/config/pair'),
     MyIndex(route: '/config/wifi'),
     MyIndex(route: '/config/sensor'),
     MyIndex(route: '/config/mqtt'),
   ]),
   '/config/mqtt': MyConfigMQTTPage(),
+  '/config/pair': MyConfigPairPage(),
   '/config/sensor': MyConfigSensorPage(),
   '/config/wifi': MyConfigWifiPage(),
   '/control': MyControlPage(),
