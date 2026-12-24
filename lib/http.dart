@@ -1,7 +1,8 @@
 import 'dart:async';
-import 'dart:convert';
+import 'dart:io';
 
 import 'package:http/http.dart';
+import 'package:http/io_client.dart';
 
 class HttpResult {
   HttpResult(this.status, this.body);
@@ -11,91 +12,39 @@ class HttpResult {
 }
 
 class Http {
-  /// application/x-www-form-urlencoded. Keys and values are percent-encoded: a
-  /// password containing '&', '=' or '%' used to corrupt the request or inject fields.
-  static String urlEncode(final Map<String, String> data) {
-    return data.entries
-        .where((entry) => entry.value != null)
-        .map((entry) => Uri.encodeQueryComponent(entry.key) + '=' + Uri.encodeQueryComponent(entry.value))
-        .join('&');
+  static final Client _client = IOClient(HttpClient()..connectionTimeout = const Duration(seconds: 4));
+
+  /// application/x-www-form-urlencoded; entries without a value are left out.
+  static String urlEncode(Map<String, String?> data) {
+    return [
+      for (final MapEntry<String, String?>(:String key, :String? value) in data.entries)
+        if (value != null) '${Uri.encodeQueryComponent(key)}=${Uri.encodeQueryComponent(value)}',
+    ].join('&');
   }
 
-  /// Like [response] but keeps the status code, for callers that must tell
-  /// "not paired" (403) and "bad signature" (401) from a network failure.
-  static Future<HttpResult> send(
-    final String method,
-    final String url, {
-    final String body,
-    final Map<String, String> headers,
-    final Duration timeout = const Duration(seconds: 5),
+  /// Null if there was no answer at all.
+  static Future<HttpResult?> send(
+    String method,
+    String url, {
+    String? body,
+    Map<String, String>? headers,
+    Duration timeout = const Duration(seconds: 8),
   }) async {
-    final Future<Response> request = method == 'GET' ? get(url, headers: headers) : post(url, body: body ?? '', headers: headers);
+    final Uri uri = Uri.parse(url);
 
-    final Response response = await request
-        .catchError(
-          (dynamic e) => null,
-        )
-        .timeout(
-          timeout,
-          onTimeout: () => null,
-        );
-
-    return response == null ? null : HttpResult(response.statusCode, response.body);
-  }
-
-  static Future<Response> getRequest(final String url, final Map<String, String> data) {
-    return get(data == null || data.isEmpty ? url : url + '?' + urlEncode(data));
-  }
-
-  static Future<Response> postRequest(final String url, final String data, {final String type = 'text/plain'}) {
-    return post(url, body: data, headers: {
-      'charset': 'utf-8',
-      'content-type': type,
-    });
-  }
-
-  static Future<Response> postFormRequest(final String url, final Map<String, String> data) {
-    return postRequest(url, urlEncode(data), type: 'application/x-www-form-urlencoded');
-  }
-
-  static Future<Response> postJsonRequest(final String url, final Map<String, String> data) {
-    return postRequest(url, jsonEncode(data), type: 'application/json');
-  }
-
-  static Future<String> requestGet(final String url, final Map<String, String> data) {
-    return response(getRequest(url, data));
-  }
-
-  static Future<String> requestPostForm(final String url, final Map<String, String> data) {
-    return response(postFormRequest(url, data));
-  }
-
-  static Future<String> requestPostJson(final String url, final Map<String, String> data) {
-    return response(postJsonRequest(url, data));
-  }
-
-  static Future<String> response(final Future<Response> request,
-      {final Duration timeout = const Duration(seconds: 5)}) async {
-    final Response response = await request
-        .catchError(
-          (dynamic e) => null,
-        )
-        .timeout(
-          timeout,
-          onTimeout: () => null,
-        );
-
-    if (response == null) {
+    try {
+      final Response response =
+          await (method == 'GET'
+                  ? _client.get(uri, headers: headers)
+                  : _client.post(uri, body: body ?? '', headers: {'content-type': 'text/plain', ...?headers}))
+              .timeout(timeout);
+      return HttpResult(response.statusCode, response.body);
+    } on TimeoutException {
       return null;
-    }
-
-    switch (response.statusCode) {
-      case 200:
-        return response.body;
-      case 204:
-        return '';
-      default:
-        return null;
+    } on ClientException {
+      return null;
+    } on IOException {
+      return null;
     }
   }
 }

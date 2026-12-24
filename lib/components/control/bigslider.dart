@@ -1,18 +1,19 @@
 import 'dart:math';
 
 import 'package:bavartec_stc/common.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
-typedef ValueChanged<T> = void Function(T value, bool done);
-
+/// Round temperature dial. The small mark shows the value in effect.
 class BigSlider extends StatefulWidget {
-  BigSlider({
-    @required this.isHType,
-    @required this.min,
-    @required this.max,
-    @required this.oldValue,
-    @required this.newValue,
-    @required this.onChanged,
+  const BigSlider({
+    super.key,
+    required this.isHType,
+    required this.min,
+    required this.max,
+    required this.oldValue,
+    required this.newValue,
+    required this.label,
+    required this.onChanged,
   });
 
   final bool isHType;
@@ -23,97 +24,64 @@ class BigSlider extends StatefulWidget {
   final double oldValue;
   final double newValue;
 
+  /// For screen readers.
+  final String label;
+
   final ValueChanged<double> onChanged;
 
   @override
-  _BigSliderState createState() => _BigSliderState();
+  State<BigSlider> createState() => _BigSliderState();
 }
 
 class _BigSliderState extends MyState<BigSlider> {
-  double value;
+  static const double _step = 0.5;
 
-  bool valid;
-  Offset pointer;
+  /// From the middle of the dial, whose radius is 1.
+  Offset _polar(Offset global) => toLocal(global) * 2.0 - const Offset(1.0, 1.0);
 
-  void _pointer(final PointerEvent event) {
-    pointer = toLocal(event.position, true, true);
+  void _onDrag(Offset global, bool start) {
+    final Offset pointer = _polar(global);
+    final double angle = atan2(pointer.dx, -pointer.dy) / (0.75 * pi); // -1..1 over the scale
+    _set(widget.min + (widget.max - widget.min) * (angle + 1.0) / 2.0);
   }
 
-  void _pointerDown(final PointerDownEvent event) {
-    _pointer(event);
-    valid = pointer.dx * pointer.dx + pointer.dy * pointer.dy <= 1.0;
+  void _set(double value) {
+    final double rounded = (value.clamp(widget.min, widget.max) / _step).round() * _step;
 
-    if (valid) {
-      _pointerUpdate(event);
+    if (rounded != widget.newValue) {
+      widget.onChanged(rounded);
     }
   }
 
-  void _pointerMove(final PointerMoveEvent event) {
-    if (valid) {
-      _pointer(event);
-      _pointerUpdate(event);
-    }
-  }
-
-  void _pointerUpdate(final PointerEvent event) {
-    consumePointer();
-
-    final double start = -0.75 * pi;
-    final double end = 0.75 * pi;
-    final double angle = atan2(pointer.dx, -pointer.dy);
-
-    final double min = widget.min;
-    final double max = widget.max;
-
-    double newValue = min + (max - min) * (angle - start) / (end - start);
-
-    if (newValue < min) {
-      newValue = min;
-    } else if (newValue > max) {
-      newValue = max;
-    }
-
-    newValue = (newValue / 0.5).round() * 0.5;
-
-    setState(() {
-      this.value = newValue;
-    });
-
-    widget.onChanged(value, false);
-  }
-
   @override
-  void initState() {
-    super.initState();
-    value = widget.newValue;
-  }
+  Widget build(BuildContext context) {
+    final double value = widget.newValue;
 
-  @override
-  void didUpdateWidget(final BigSlider oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    value = widget.newValue;
-  }
-
-  @override
-  Widget build(final BuildContext context) {
-    return Listener(
-      behavior: HitTestBehavior.opaque,
-      onPointerDown: _pointerDown,
-      onPointerMove: _pointerMove,
-      onPointerUp: (final PointerUpEvent event) {
-        widget.onChanged(value, true);
-      },
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(20.0, 20.0, 20.0, 20.0),
-        child: AspectRatio(
-          aspectRatio: 1.0,
-          child: CustomPaint(
-            painter: BigSliderPainter(
-              isHType: widget.isHType,
-              min: widget.min,
-              max: widget.max,
-              oldValue: widget.oldValue,
-              newValue: value,
+    return Semantics(
+      slider: true,
+      label: widget.label,
+      value: '$value °C',
+      increasedValue: '${min(value + _step, widget.max)} °C',
+      decreasedValue: '${max(value - _step, widget.min)} °C',
+      onIncrease: () => _set(value + _step),
+      onDecrease: () => _set(value - _step),
+      child: DragArea(
+        hit: (Offset global) => _polar(global).distance <= 1.0,
+        onDrag: _onDrag,
+        onEnd: () {},
+        child: Padding(
+          padding: const EdgeInsets.all(20.0),
+          child: AspectRatio(
+            aspectRatio: 1.0,
+            child: CustomPaint(
+              painter: BigSliderPainter(
+                isHType: widget.isHType,
+                min: widget.min,
+                max: widget.max,
+                oldValue: widget.oldValue,
+                newValue: value,
+                font: DefaultTextStyle.of(context).style,
+              ),
             ),
           ),
         ),
@@ -124,11 +92,12 @@ class _BigSliderState extends MyState<BigSlider> {
 
 class BigSliderPainter extends CustomPainter {
   BigSliderPainter({
-    @required this.isHType,
-    @required this.min,
-    @required this.max,
-    @required this.oldValue,
-    @required this.newValue,
+    required this.isHType,
+    required this.min,
+    required this.max,
+    required this.oldValue,
+    required this.newValue,
+    required this.font,
   });
 
   final bool isHType;
@@ -138,31 +107,29 @@ class BigSliderPainter extends CustomPainter {
   final double oldValue;
   final double newValue;
 
-  Size size;
+  final TextStyle font;
 
-  Offset _handlePos(final Size size, final double angle) {
+  Offset _handlePos(Size size, double angle) {
     return size.center(Offset.zero).translate(cos(angle) * size.width / 2, sin(angle) * size.width / 2);
   }
 
   @override
-  void paint(final Canvas canvas, final Size size) {
-    this.size = size;
-
+  void paint(Canvas canvas, Size size) {
     final Rect rect = Rect.fromCircle(center: size.center(Offset.zero), radius: size.width / 2.0);
 
     final Paint coldLight = Paint()
-      ..color = Colors.blue.withOpacity(0.25)
+      ..color = Colors.blue.withValues(alpha: 0.25)
       ..style = PaintingStyle.fill;
     final Paint warmLight = Paint()
-      ..color = Colors.red.withOpacity(0.25)
+      ..color = Colors.red.withValues(alpha: 0.25)
       ..style = PaintingStyle.fill;
 
     if (isHType) {
-      warmLight.color = Colors.red.withOpacity(0.25);
-      coldLight.color = Colors.grey[200];
+      warmLight.color = Colors.red.withValues(alpha: 0.25);
+      coldLight.color = Colors.grey[200]!;
     } else {
-      warmLight.color = Colors.blue.withOpacity(0.25);
-      coldLight.color = Colors.grey[200];
+      warmLight.color = Colors.blue.withValues(alpha: 0.25);
+      coldLight.color = Colors.grey[200]!;
     }
 
     final Paint cold = Paint()
@@ -176,10 +143,10 @@ class BigSliderPainter extends CustomPainter {
       ..strokeCap = StrokeCap.round
       ..style = PaintingStyle.stroke;
     if (isHType) {
-      warm.color = Colors.red;//grey[300];
+      warm.color = Colors.red;
       cold.color = Colors.red;
     } else {
-      warm.color = Colors.blue;//grey[200];
+      warm.color = Colors.blue;
       cold.color = Colors.blue;
     }
 
@@ -216,10 +183,10 @@ class BigSliderPainter extends CustomPainter {
 
     canvas.drawCircle(size.center(Offset.zero), 0.275 * size.width, background);
 
-    final Color textColor = Color.lerp(Colors.blue, Colors.red, newProgress);
-    final TextStyle textStyle = TextStyle(color: textColor, fontSize: 0.125 * size.width);
+    final Color textColor = Color.lerp(Colors.blue, Colors.red, newProgress)!;
+    final TextStyle textStyle = font.copyWith(color: textColor, height: 1.0, fontSize: 0.125 * size.width);
 
-    final TextSpan span = TextSpan(style: textStyle, text: "$newValue°C");
+    final TextSpan span = TextSpan(style: textStyle, text: '$newValue°C');
     final TextPainter tp = TextPainter(text: span, textDirection: TextDirection.ltr);
     tp.layout();
 
@@ -228,20 +195,19 @@ class BigSliderPainter extends CustomPainter {
 
     if (isHType) {
       final Color textColor = Colors.red;
-      final TextStyle textStyle = TextStyle(color: textColor, fontSize: 0.080 * size.width);
+      final TextStyle textStyle = font.copyWith(color: textColor, height: 1.0, fontSize: 0.080 * size.width);
 
-      final TextSpan span = TextSpan(style: textStyle, text: "H");
+      final TextSpan span = TextSpan(style: textStyle, text: 'H');
       final TextPainter tp = TextPainter(text: span, textDirection: TextDirection.ltr);
       tp.layout();
 
-      //final Offset textPos = size.center(Offset.zero).translate(-tp.size.width / 2, -tp.size.height * 3 / 2);
       final Offset textPos = Offset(newHandlePos.dx - tp.size.width / 2, newHandlePos.dy - tp.size.height / 2);
       tp.paint(canvas, textPos);
     } else {
       final Color textColor = Colors.blue;
-      final TextStyle textStyle = TextStyle(color: textColor, fontSize: 0.080 * size.width);
+      final TextStyle textStyle = font.copyWith(color: textColor, height: 1.0, fontSize: 0.080 * size.width);
 
-      final TextSpan span = TextSpan(style: textStyle, text: "L");
+      final TextSpan span = TextSpan(style: textStyle, text: 'L');
       final TextPainter tp = TextPainter(text: span, textDirection: TextDirection.ltr);
       tp.layout();
 
@@ -251,7 +217,12 @@ class BigSliderPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(final BigSliderPainter other) {
-    return min != other.min || max != other.max || oldValue != other.oldValue || newValue != other.newValue;
+  bool shouldRepaint(BigSliderPainter other) {
+    return isHType != other.isHType ||
+        font != other.font ||
+        min != other.min ||
+        max != other.max ||
+        oldValue != other.oldValue ||
+        newValue != other.newValue;
   }
 }

@@ -1,107 +1,112 @@
 import 'package:bavartec_stc/api.dart';
 import 'package:bavartec_stc/common.dart';
-import 'package:bavartec_stc/main.dart';
+import 'package:bavartec_stc/device.dart';
+import 'package:bavartec_stc/monitor.dart';
 import 'package:bavartec_stc/secure.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
-/// Pairs the app with the device. The device only issues its key while its
-/// pairing window is open, which requires a long press on the device button
-/// (physical presence); see docs/PROTOCOL.md in the firmware repository.
+/// Pairs this phone with a device that is on the same network already. The device
+/// only agrees while its pairing window is open, which takes a long press on its
+/// button; see docs/PROTOCOL.md in the firmware repository.
 class MyConfigPairPage extends StatefulWidget {
-  MyConfigPairPage({Key key}) : super(key: key);
+  const MyConfigPairPage({super.key});
 
   @override
-  _MyConfigPairPageState createState() => _MyConfigPairPageState();
+  State<MyConfigPairPage> createState() => _MyConfigPairPageState();
 }
 
 class _MyConfigPairPageState extends MyState<MyConfigPairPage> {
   bool paired = false;
-  bool windowOpen; // null: device not reachable
+  bool open = false;
+  Problem? problem;
   bool busy = false;
 
   @override
   void initState() {
     super.initState();
 
-    periodicSafe(Duration(seconds: 1), () async {
-      final bool open = await Api.pairingWindowOpen();
-      final bool isPaired = await StcAuth.load() != null;
+    poll(const Duration(seconds: 2), () async {
+      DeviceStatus? status;
+      Problem? problem;
+
+      try {
+        status = await Device.status();
+      } on StcException catch (e) {
+        problem = e.problem;
+      }
+
+      final bool paired = await Pairing.load() != null;
 
       setState(() {
-        windowOpen = open;
-        paired = isPaired;
+        open = status?.open ?? false;
+        this.problem = problem;
+        this.paired = paired;
       });
-
-      return mounted;
+      return true;
     });
   }
 
-  void _onPair() async {
-    if (busy) {
-      return;
+  Future<void> _onPair() async {
+    setState(() => busy = true);
+
+    if (await succeeds(Device.pair)) {
+      Monitor.instance.ownChange();
+      setState(() {
+        open = false; // the device closed it
+        paired = true;
+      });
+      toast(locale().configPairOk);
     }
 
-    indicateNull();
-    busy = true;
-
-    final bool success = await indicateSuccess(Api.pair());
-    busy = false;
-
-    toast(success ? locale().configPairOk : locale().configPairFail);
-
-    if (success) {
-      await MyAppState.saveDebugQuery();
-    }
+    setState(() => busy = false);
   }
 
-  void _onForget() async {
-    if (!await MyApp.confirm(context, locale().configPairForgetConfirm)) {
+  Future<void> _onForget() async {
+    if (!await confirm(context, locale().configPairForgetConfirm)) {
       return;
     }
 
-    await Api.forgetPairing();
+    // if the device is not there, or knows this phone no longer, the key still goes
+    await succeeds(Api.forget, quiet: true);
+    await Pairing.save(null);
+    Monitor.instance.ownChange();
+    setState(() => paired = false);
     toast(locale().configPairForgotten);
   }
 
-  String _status() {
-    if (windowOpen == null) {
-      return locale().configPairUnreachable;
+  String _state() {
+    if (problem case final Problem problem) {
+      return locale().problem(problem);
     }
 
-    return windowOpen ? locale().configPairOpen : locale().configPairClosed;
+    if (open) {
+      return locale().configPairOpen;
+    }
+
+    return paired ? locale().configPairPaired : locale().configPairClosed;
   }
 
   @override
-  Widget build(final BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.all(30.0),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: <Widget>[
-          Text(locale().configPairIntro),
-          const SizedBox(height: 30.0),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: <Widget>[
-              Icon(paired ? Icons.lock : Icons.lock_open),
-              const SizedBox(width: 10.0),
-              Flexible(child: Text(_status(), style: TextStyle(fontWeight: FontWeight.bold))),
-            ],
-          ),
-          const SizedBox(height: 30.0),
-          OutlineButton(
-            borderSide: const BorderSide(),
-            onPressed: windowOpen == true && !busy ? _onPair : null,
-            child: Text(locale().configPairButton),
-          ),
-          const SizedBox(height: 15.0),
-          OutlineButton(
-            borderSide: const BorderSide(),
-            onPressed: paired ? _onForget : null,
-            child: Text(locale().configPairForget),
-          ),
-        ],
-      ),
+  Widget build(BuildContext context) {
+    return Column(
+      children: <Widget>[
+        Text(locale().configPairIntro),
+        const SizedBox(height: 30.0),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: <Widget>[
+            Icon(paired ? Icons.lock : Icons.lock_open),
+            const SizedBox(width: 10.0),
+            Flexible(
+              child: Text(_state(), style: const TextStyle(fontWeight: FontWeight.bold)),
+            ),
+          ],
+        ),
+        const SizedBox(height: 30.0),
+        OutlinedButton(onPressed: open && !busy ? _onPair : null, child: Text(locale().configPairButton)),
+        const SizedBox(height: 15.0),
+        OutlinedButton(onPressed: paired && !busy ? _onForget : null, child: Text(locale().configPairForget)),
+      ],
     );
   }
 }

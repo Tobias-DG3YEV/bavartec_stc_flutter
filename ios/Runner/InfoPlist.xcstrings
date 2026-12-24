@@ -1,0 +1,23 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "NSLocalNetworkUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die App spricht über Ihr WLAN mit Ihrem Heizungsregler."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The app talks to your heating controller over your Wi-Fi network."
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

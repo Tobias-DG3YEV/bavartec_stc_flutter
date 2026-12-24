@@ -1,347 +1,181 @@
+import 'dart:async';
+
 import 'package:bavartec_stc/api.dart';
 import 'package:bavartec_stc/common.dart';
 import 'package:bavartec_stc/components/linktext.dart';
-import 'package:bavartec_stc/main.dart';
+import 'package:bavartec_stc/components/password.dart';
+import 'package:bavartec_stc/monitor.dart';
 import 'package:bavartec_stc/mqtt.dart';
-import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:url_launcher/url_launcher.dart';
+import 'package:material_ui/material_ui.dart';
 
 class MyConfigMQTTPage extends StatefulWidget {
-  MyConfigMQTTPage({Key key}) : super(key: key);
+  const MyConfigMQTTPage({super.key});
 
   @override
-  _MyConfigMQTTPageState createState() => _MyConfigMQTTPageState();
+  State<MyConfigMQTTPage> createState() => _MyConfigMQTTPageState();
 }
 
 class _MyConfigMQTTPageState extends MyState<MyConfigMQTTPage> {
-  TextEditingController serverController = TextEditingController();
-  TextEditingController portController = TextEditingController();
-  TextEditingController userController = TextEditingController();
-  TextEditingController passController = TextEditingController();
+  final TextEditingController serverController = TextEditingController();
+  final TextEditingController portController = TextEditingController();
+  final TextEditingController userController = TextEditingController();
+  final TextEditingController passController = TextEditingController();
 
+  /// The account is at BavarTec's broker, not at one of the user's own.
   bool provider = true;
-  MQTT config;
-  bool showPass = false;
+  bool busy = false;
 
-  void _onLoad() async {
-    final MQTT config = await MQTT.load() ?? MQTT();
+  Future<void> _onLoad() async {
+    final MQTT? config = await MQTT.load();
 
-    setState(() {
-      provider = [null, MQTT.SERVER].contains(config.server);
-      this.config = config;
-
-      serverController.value = new TextEditingValue(text: config.server);
-      portController.value = new TextEditingValue(text: config.port?.toString() ?? '');
-      userController.value = new TextEditingValue(text: config.user);
-      passController.value = new TextEditingValue(text: config.pass);
-    });
-  }
-
-  void _onSubmit() async {
-    indicateNull();
-
-    if (provider) {
-      config.server = MQTT.SERVER;
-      config.port = MQTT.PORT;
-    }
-
-    final String validation = config.validate(locale());
-
-    if (validation != null) {
-      toast(validation);
+    if (config == null) {
       return;
     }
 
-    if (provider) {
-      indicate(Light.yellow);
+    setState(() {
+      provider = config.server == MQTT.defaultServer;
+      serverController.text = config.server;
+      portController.text = '${config.port ?? ''}';
+      userController.text = config.user;
+      passController.text = config.pass;
+    });
+  }
 
-      final String registration = await config.register();
-      toast(locale().apiRegister[registration]);
+  MQTT _config() {
+    return MQTT(
+      server: provider ? MQTT.defaultServer : serverController.text.trim(),
+      port: provider ? MQTT.defaultPort : int.tryParse(portController.text),
+      user: userController.text.trim(),
+      pass: passController.text,
+    );
+  }
 
-      if (registration != 'success') {
-        indicate(Light.red);
-        return;
-      }
+  Future<void> _run(Future<void> Function() action) async {
+    setState(() => busy = true);
+    await action();
+    setState(() => busy = false);
+  }
+
+  /// Shows the server's answer. False unless it was 'success'.
+  Future<bool> _account(Future<String> Function() action, Map<String, String> texts) async {
+    indicate(Light.yellow);
+    final String answer = await action();
+    toast(texts[answer] ?? texts['no-response']!);
+    indicate(answer == 'success' ? Light.green : Light.red);
+    return answer == 'success';
+  }
+
+  Future<void> _onSubmit() async {
+    final MQTT config = _config();
+    final String? mistake = config.validate(locale());
+
+    if (mistake != null) {
+      toast(mistake);
+      return;
     }
 
-    final bool success = await indicateSuccess(Api.configMQTT(config));
+    if (provider && !await _account(config.register, locale().apiRegister)) {
+      return;
+    }
 
-    if (!success) {
-      toast(locale().configMQTTFail);
+    if (!await succeeds(() => Api.configMQTT(config))) {
       return;
     }
 
     await MQTT.save(config);
-
+    Monitor.instance.ownChange();
     toast(locale().configMQTTOk);
-    await MyAppState.saveDebugQuery();
   }
 
-  void _onReset() async {
-    if (provider && await MyApp.confirm(context, locale().configMQTT_GDPR_Cancel)) {
-      indicate(Light.yellow);
+  Future<void> _onReset() async {
+    final MQTT config = _config();
 
-      final String unregistration = await config.unregister();
-      toast(locale().apiUnregister[unregistration]);
-
-      if (unregistration != 'success') {
-        indicate(Light.red);
+    if (provider && config.user.isNotEmpty && await confirm(context, locale().configMQTTGDPRCancel)) {
+      if (!mounted || !await _account(config.unregister, locale().apiUnregister)) {
         return;
       }
     }
 
-    MQTT.save(null);
+    // this phone forgets the account even if the device cannot be reached
+    await MQTT.save(null);
+    serverController.clear();
+    portController.clear();
+    userController.clear();
+    passController.clear();
 
-    final bool success = await indicateSuccess(Api.configMQTT(null));
-
-    if (!success) {
-      toast(locale().configMQTTFail);
-      return;
+    if (await succeeds(() => Api.configMQTT(null))) {
+      Monitor.instance.ownChange();
+      toast(locale().configMQTTOk);
     }
-
-    toast(locale().configMQTTOk);
-
-    setState(() {
-      serverController.text = '';
-      portController.text = '';
-      userController.text = '';
-      passController.text = '';
-    });
   }
 
   @override
   void initState() {
     super.initState();
-    _onLoad();
+    unawaited(_onLoad());
   }
 
   @override
-  Widget build(final BuildContext context) {
+  void dispose() {
+    serverController.dispose();
+    portController.dispose();
+    userController.dispose();
+    passController.dispose();
+    super.dispose();
+  }
+
+  Widget _field(TextEditingController controller, String label, int length, {TextInputType type = TextInputType.text}) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 15.0),
+      child: TextField(
+        controller: controller,
+        autocorrect: false,
+        enableSuggestions: false,
+        keyboardType: type,
+        inputFormatters: [LengthLimitingTextInputFormatter(length)],
+        decoration: InputDecoration(labelText: label, border: const OutlineInputBorder()),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
     return Column(
-      mainAxisAlignment: MainAxisAlignment.center,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        Text(
-          locale().provider,
-          style: TextStyle(
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-        dropdownMap<bool>(
-          provider,
-          [true, false],
-          onChanged: (final bool provider) {
-            setState(() {
-              this.provider = provider;
-            });
-          },
-          mapping: (final bool provider) {
-            return provider ? "BavarTec" : locale().custom;
-          },
-        ),
-        Visibility(
-          visible: !provider,
-          child: Column(
-            children: <Widget>[
-              const SizedBox(height: 15.0),
-              Text(
-                locale().server,
-                style: TextStyle(
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              ConstrainedBox(
-                constraints: const BoxConstraints(
-                  maxWidth: 300.0,
-                ),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: <Widget>[
-                    TextField(
-                      autocorrect: false,
-                      controller: serverController,
-                      inputFormatters: [
-                        LengthLimitingTextInputFormatter(255),
-                      ],
-                      onChanged: (final String server) {
-                        indicateNull();
-                        setState(() {
-                          config.server = server;
-                        });
-                      },
-                      textAlign: TextAlign.center,
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 15.0),
-              Text(
-                locale().port,
-                style: TextStyle(
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              ConstrainedBox(
-                constraints: const BoxConstraints(
-                  maxWidth: 300.0,
-                ),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: <Widget>[
-                    TextField(
-                      autocorrect: false,
-                      controller: portController,
-                      inputFormatters: [
-                        LengthLimitingTextInputFormatter(5),
-                      ],
-                      keyboardType: TextInputType.numberWithOptions(),
-                      onChanged: (final String port) {
-                        indicateNull();
-                        setState(() {
-                          config.port = int.tryParse(port);
-                        });
-                      },
-                      textAlign: TextAlign.center,
-                    ),
-                  ],
-                ),
-              ),
+        InputDecorator(
+          decoration: InputDecoration(labelText: locale().provider, border: const OutlineInputBorder()),
+          child: DropdownButton<bool>(
+            value: provider,
+            isDense: true,
+            isExpanded: true,
+            underline: const SizedBox(),
+            items: [
+              const DropdownMenuItem<bool>(value: true, child: Text('BavarTec')),
+              DropdownMenuItem<bool>(value: false, child: Text(locale().custom)),
             ],
+            onChanged: (bool? value) => setState(() => provider = value!),
           ),
         ),
         const SizedBox(height: 15.0),
-        Text(
-          locale().username,
-          style: TextStyle(
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-        ConstrainedBox(
-          constraints: const BoxConstraints(
-            maxWidth: 300.0,
-          ),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: <Widget>[
-              TextField(
-                autocorrect: false,
-                controller: userController,
-                inputFormatters: [
-                  LengthLimitingTextInputFormatter(31),
-                ],
-                onChanged: (final String user) {
-                  indicateNull();
-                  setState(() {
-                    config.user = user;
-                  });
-                },
-                textAlign: TextAlign.center,
-              ),
-            ],
-          ),
-        ),
+        if (!provider) ...<Widget>[
+          _field(serverController, locale().server, 253, type: TextInputType.url),
+          _field(portController, locale().port, 5, type: TextInputType.number),
+        ],
+        _field(userController, locale().username, 31),
+        PasswordField(controller: passController),
         const SizedBox(height: 15.0),
-        Text(
-          locale().password,
-          style: TextStyle(
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-        ConstrainedBox(
-          constraints: const BoxConstraints(
-            maxWidth: 300.0,
-          ),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: <Widget>[
-              TextField(
-                autocorrect: false,
-                controller: passController,
-                inputFormatters: [
-                  LengthLimitingTextInputFormatter(63),
-                ],
-                obscureText: !showPass,
-                onChanged: (final String password) {
-                  indicateNull();
-                  setState(() {
-                    config.pass = password;
-                  });
-                },
-                textAlign: TextAlign.center,
-              ),
-              CheckboxListTile(
-                value: showPass,
-                onChanged: (final bool value) {
-                  indicateNull();
-                  setState(() {
-                    this.showPass = value;
-                  });
-                },
-                title: Text(locale().showPassword),
-                controlAffinity: ListTileControlAffinity.platform,
-              ),
-            ],
-          ),
-        ),
-        Visibility(
-          visible: provider,
-          child: Column(
-            children: <Widget>[
-              const SizedBox(height: 15.0),
-              Padding(
-                padding: EdgeInsets.symmetric(horizontal: 15.0),
-                child: LinkText(
-                  builder: (final BuildContext context, final TapGestureRecognizer recognizer) {
-                    return Text.rich(
-                      TextSpan(
-                        children: <TextSpan>[
-                          TextSpan(
-                            text: locale().configMQTT_GDPR_Submit[0],
-                          ),
-                          TextSpan(
-                            text: locale().configMQTT_GDPR_Submit[1],
-                            style: TextStyle(color: Colors.blue),
-                            recognizer: recognizer,
-                          ),
-                          TextSpan(
-                            text: locale().configMQTT_GDPR_Submit[2],
-                          ),
-                        ],
-                      ),
-                    );
-                  },
-                  onTap: () {
-                    launch('https://www.bavartec.de/privacy/');
-                  },
-                ),
-              ),
-            ],
-          ),
-        ),
+        if (provider) PrivacyText(locale().configMQTTGDPRSubmit),
         const SizedBox(height: 15.0),
-        OutlineButton(
-          borderSide: const BorderSide(),
-          onPressed: _onSubmit,
-          child: Text(locale().submit),
+        Center(
+          child: OutlinedButton(onPressed: busy ? null : () => _run(_onSubmit), child: Text(locale().submit)),
         ),
-        Visibility(
-          visible: provider,
-          child: Column(
-            children: <Widget>[
-              const SizedBox(height: 15.0),
-              Padding(
-                padding: EdgeInsets.symmetric(horizontal: 15.0),
-                child: Text(locale().configMQTT_GDPR_Reset),
-              ),
-            ],
-          ),
-        ),
+        const SizedBox(height: 30.0),
+        if (provider) Text(locale().configMQTTGDPRReset.replaceAll('\n', ' ')),
         const SizedBox(height: 15.0),
-        OutlineButton(
-          borderSide: const BorderSide(),
-          onPressed: _onReset,
-          child: Text(locale().reset),
+        Center(
+          child: OutlinedButton(onPressed: busy ? null : () => _run(_onReset), child: Text(locale().reset)),
         ),
       ],
     );

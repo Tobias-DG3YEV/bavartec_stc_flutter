@@ -1,5 +1,3 @@
-import 'dart:math';
-
 /// Jumper (DIP switch) auto-detection for the sensor wizard.
 ///
 /// The device cannot know which reference resistor is physically installed: it
@@ -12,6 +10,9 @@ import 'dart:math';
 /// a model of the hardware (0 wrong results in 20 000 runs for a user who sets the
 /// switches as shown). It cannot prove which switch is installed: a final
 /// verification measurement (sensor.dart) catches what remains.
+library;
+
+import 'dart:math';
 
 const List<String> dipTypes = <String>['P1', 'P5', 'P10', 'N2', 'N10', 'N20'];
 
@@ -61,19 +62,19 @@ class DipTracker {
   DipState state = DipState.start;
 
   /// Resistance of the accepted measurement, once [state] is [DipState.done].
-  double result;
+  double? result;
 
-  double _lastVoltage;
+  double? _lastVoltage;
   bool _lastSaturated = false;
-  double _boundR;
+  double? _boundR;
   int _boundDirection = 0; // +1: R is at least _boundR, -1: R is about _boundR
 
   /// Type whose measuring window contains [r].
-  static int windowType(final double r) {
+  static int windowType(double r) {
     const double f = _windowEdge / (_supply - _windowEdge);
 
     for (int i = 0; i < dipTypes.length; i++) {
-      if (r <= dipReference[dipTypes[i]] * f) {
+      if (r <= dipReference[dipTypes[i]]! * f) {
         return i;
       }
     }
@@ -82,17 +83,19 @@ class DipTracker {
   }
 
   /// Node voltage implied by a resistance [r] computed for type [type].
-  static double voltage(final double r, final String type) => _supply * r / (r + dipReference[type]);
+  static double voltage(double r, String type) => _supply * r / (r + dipReference[type]!);
 
   /// [r]: resistance the device computed for [assumed]; [recommended]: the type
   /// it suggests. [confirmed]: the user pressed "I have set it".
-  DipState feed(final double r, final String recommended, {final bool confirmed = false}) {
+  DipState feed(double r, String recommended, {bool confirmed = false}) {
     final double v = voltage(r, assumed);
     final bool sat = v >= saturated;
 
-    if (_lastVoltage != null) {
+    final double? last = _lastVoltage;
+
+    if (last != null) {
       // both readings saturated: the voltage cannot show that the switches moved
-      final bool moved = (v - _lastVoltage).abs() > max(movedAbs, movedRel * max(v, _lastVoltage)) && !(sat && _lastSaturated);
+      final bool moved = (v - last).abs() > max(movedAbs, movedRel * max(v, last)) && !(sat && _lastSaturated);
 
       if (!(moved || confirmed)) {
         return state = DipState.waiting;
@@ -129,11 +132,13 @@ class DipTracker {
     return state = DipState.switchTo;
   }
 
-  bool _consistent(final double r) {
-    if (_boundR == null) {
+  bool _consistent(double r) {
+    final double? bound = _boundR;
+
+    if (bound == null) {
       return true;
     }
 
-    return _boundDirection > 0 ? r >= 0.9 * _boundR : (r >= 0.5 * _boundR && r <= 1.5 * _boundR);
+    return _boundDirection > 0 ? r >= 0.9 * bound : (r >= 0.5 * bound && r <= 1.5 * bound);
   }
 }

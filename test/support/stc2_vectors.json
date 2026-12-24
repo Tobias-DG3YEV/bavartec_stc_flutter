@@ -1,0 +1,21 @@
+{
+  "seedApp": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20",
+  "pubApp": "07a37cbc142093c8b755dc1b10e86cb426374ad16aa853ed0bdfc0b2b86d1c7c",
+  "pubDev": "5714769d116bf76436ae74bc793d2c30ad1903c59ac5273805c7e2698b410c36",
+  "confirm": "2b702a5f108bc41b0212018180acfbb24cc6d78e771f805b47b9d4419f876247",
+  "key": "5ae7b26899816210895e66cc10c736791b47c8a4fbd911870f6a897e4c52b372",
+  "slot": 2,
+  "nonce": "000102030405060708090a0b0c0d0e0f",
+  "client": "c8c9cacbcccdcecfd0d1d2d3d4d5d6d7",
+  "path": "/config/wifi",
+  "form": "ssid=Caf%C3%A9%20%26%20S%C3%B6hne&pass=a%2Bb%3Dc%26d%2520%20%22%C3%A9%E2%82%AC",
+  "fields": {
+    "ssid": "Café & Söhne",
+    "pass": "a+b=c&d%20 \"é€"
+  },
+  "authorization": "STC2 k=2,n=000102030405060708090a0b0c0d0e0f,c=c8c9cacbcccdcecfd0d1d2d3d4d5d6d7",
+  "body": "a4b31d77c2274a0b6877d42b1dfa56d7d19b50d9aec54720d7764550fe397802d7c022f1bea87ceab511d9f6a521dd0be10b18e78e194d7541a978ec96acaaacc0303968cb1d72db785ecac34320d6c4c91abcec38bb007e2eb1dbce0d27",
+  "status": 200,
+  "text": "n=1&s0=Caf%C3%A9",
+  "reply": "200:6258704be2652d622609bb68dbf7c12c25bc7a461549d44c4ff7a783ff837854"
+}

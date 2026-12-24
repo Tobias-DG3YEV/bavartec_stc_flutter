@@ -1,265 +1,174 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:bavartec_stc/common.dart';
+import 'package:bavartec_stc/device.dart';
 import 'package:bavartec_stc/http.dart';
 import 'package:bavartec_stc/mqtt.dart';
-import 'package:bavartec_stc/platform.dart';
 import 'package:bavartec_stc/secure.dart';
-import 'package:bavartec_stc/wifi.dart';
+import 'package:bavartec_stc/tz.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
-const String discovery_service = '_googlecast._tcp';
+/// One line of the controller's event log.
+class LogEntry {
+  LogEntry(this.number, this.time, this.event, this.detail);
 
-class Api {
-  static Future<bool> earlyAbort() async {
-    final WiFi config = await WiFi.load();
+  static const int setupOpened = 2;
 
-    if (config == null) {
-      return true;
-    }
+  final int number;
 
-    final List<String> connectivity = await WiFi.getConnectivity();
+  /// Null if the controller did not know the time.
+  final DateTime? time;
 
-    if (connectivity == null) {
-      return false;
-    }
+  final int event;
+  final int detail;
 
-    final String wifiName = connectivity[0];
-    return wifiName != config.ssid;
-  }
+  /// "number,unixtime,event,detail;...", latest first
+  static List<LogEntry> parse(String text) {
+    final List<LogEntry> entries = [];
 
-  static Future<String> mdnsQuery({
-    final bool idle = false,
-  }) async {
-    if (idle && await earlyAbort()) {
-      return null;
-    }
+    for (final String line in text.split(';')) {
+      final List<int?> values = line.split(',').map(int.tryParse).toList();
 
-    return await Platform.discoverWifi();
-  }
-
-  /// Set when the device answered 401/403: the app has no (valid) pairing key.
-  static bool pairingRequired = false;
-
-  static Future<String> _request(
-    final bool isPost,
-    final String path,
-    final Map<String, String> data, {
-    final Map<String, String> secrets,
-  }) async {
-    final String service = await mdnsQuery();
-
-    if (service == null) {
-      return null;
-    }
-
-    final StcAuth auth = await StcAuth.load();
-
-    if (auth == null) {
-      pairingRequired = true;
-      return null;
-    }
-
-    // a nonce is single-use and short-lived: one retry covers a lost race or a slow link
-    for (int attempt = 0; attempt < 2; attempt++) {
-      final HttpResult nonceResult = await Http.send('GET', service + '/auth/nonce');
-
-      if (nonceResult == null || nonceResult.status != 200) {
-        pairingRequired = nonceResult != null && nonceResult.status == 403;
-        return null;
+      if (values case [final int number, final int time, final int event, final int detail]) {
+        entries.add(
+          LogEntry(number, time == 0 ? null : DateTime.fromMillisecondsSinceEpoch(time * 1000), event, detail),
+        );
       }
+    }
 
-      final String nonce = Uri.splitQueryString(nonceResult.body)['n'];
+    return entries;
+  }
+}
 
-      if (nonce == null) {
-        return null;
-      }
+class WifiNetwork {
+  WifiNetwork(this.ssid, this.signal, this.secured);
 
-      final Map<String, String> fields = Map<String, String>.from(data ?? <String, String>{});
-      secrets?.forEach((final String name, final String value) {
-        fields[name] = auth.encryptField(nonce, name, value ?? '');
-      });
+  final String ssid;
+  final int signal; // dBm
+  final bool secured;
 
-      final String method = isPost ? 'POST' : 'GET';
-      final String body = isPost ? Http.urlEncode(fields) : '';
-      final HttpResult result = await Http.send(
-        method,
-        service + path,
-        body: body,
-        headers: {
-          'authorization': auth.authorization(nonce, method, path, body),
-          'content-type': 'text/plain',
-        },
+  /// Null while the controller is still looking; otherwise the strongest first,
+  /// every name once.
+  static List<WifiNetwork>? parse(Map<String, String> reply) {
+    final int? count = int.tryParse(reply['n'] ?? '');
+
+    if (count == null) {
+      return null;
+    }
+
+    final Map<String, WifiNetwork> networks = {};
+
+    for (int i = 0; i < count; i++) {
+      final WifiNetwork network = WifiNetwork(
+        reply['s$i'] ?? '',
+        int.tryParse(reply['r$i'] ?? '') ?? -100,
+        reply['e$i'] != '0',
       );
 
-      if (result == null) {
-        return null;
-      }
-
-      if (result.status == 401 && attempt == 0) {
-        continue;
-      }
-
-      pairingRequired = result.status == 401 || result.status == 403;
-
-      switch (result.status) {
-        case 200:
-          return result.body;
-        case 204:
-          return '';
-        default:
-          return null;
+      if (network.ssid.isNotEmpty && network.signal > (networks[network.ssid]?.signal ?? -1000)) {
+        networks[network.ssid] = network;
       }
     }
 
-    return null;
+    return networks.values.toList()..sort((WifiNetwork a, WifiNetwork b) => b.signal - a.signal);
+  }
+}
+
+/// The calls of the controller, all of which throw [StcException].
+class Api {
+  static Future<Map<String, String>> _query(String path, [Map<String, String?> form = const {}]) async {
+    return parseForm(await Device.call(path, form));
   }
 
-  /// Is the device currently accepting a new pairing (button long-pressed)?
-  /// Returns null if the device cannot be reached.
-  static Future<bool> pairingWindowOpen() async {
-    final String service = await mdnsQuery();
+  static Future<Map<String, String>> configInput(String type) => _query('/config/input', {'type': type});
 
-    if (service == null) {
-      return null;
-    }
-
-    final HttpResult result = await Http.send('GET', service + '/pair/status');
-
-    if (result == null || result.status != 200) {
-      return null;
-    }
-
-    return Uri.splitQueryString(result.body)['open'] == '1';
-  }
-
-  /// Pairs with the device. Works only while its pairing window is open (long
-  /// press on the device button). The key is stored in the platform keystore.
-  static Future<bool> pair() async {
-    final String service = await mdnsQuery();
-
-    if (service == null) {
-      return false;
-    }
-
-    final HttpResult result = await Http.send('POST', service + '/pair/begin', body: '');
-
-    if (result == null || result.status != 200) {
-      return false;
-    }
-
-    final String key = Uri.splitQueryString(result.body)['key'];
-
-    if (key == null || !StcAuth.isValidKeyHex(key)) {
-      return false;
-    }
-
-    await SecureStore.write(SecureStore.pairingKey, key);
-    pairingRequired = false;
-    return true;
-  }
-
-  static Future<void> forgetPairing() async {
-    await SecureStore.write(SecureStore.pairingKey, null);
-    pairingRequired = true;
-  }
-
-  static Future<String> configInput(final String type) async {
-    print("configInput <- $type");
-    final String result = await _request(true, '/config/input', {
-      'type': type?.toString(),
-    });
-    print("configInput -> $result");
-    return result;
-  }
-
-  static Future<bool> configMQTT(final MQTT config) async {
-    // never log the password
-    print("configMQTT <- ${config?.server} | ${config?.port} | ${config?.user}");
-    final String result = await _request(
-      true,
-      '/config/mqtt',
-      {
-        'server': config?.server,
-        'port': config?.port?.toString(),
-        'user': config?.user,
+  /// Null: forget the broker and the account.
+  static Future<void> configMQTT(MQTT? config) {
+    return Device.call('/config/mqtt', {
+      if (config != null) ...{
+        'server': config.server,
+        'port': '${config.port}',
+        'user': config.user,
+        'pass': config.pass,
       },
-      secrets: config == null ? null : {'pass': config.pass},
-    );
-    final bool success = result != null;
-    print("configMQTT -> $success");
-    return success;
-  }
-
-  static Future<String> configSensor(final String sensor) async {
-    print("configSensor <- $sensor");
-    final String result = await _request(true, '/config/sensor', {
-      'sensor': sensor,
     });
-    print("configSensor -> $result");
-    return result;
   }
 
-  static Future<bool> control(
-      {final bool enabled,
-      final double noControlValue,
-      final double controlValue,
-      final List<String> weekly,
-      final List<String> nightly,
-      final double nightValue}) async {
-    print("control <- $enabled | $noControlValue | $controlValue | $weekly | $nightly | $nightValue");
-    final String result = await _request(true, '/control', {
-      'enabled': enabled?.toString(),
-      'noControlValue': noControlValue == null ? null : (noControlValue + KELVIN).toString(),
-      'controlValue': controlValue == null ? null : (controlValue + KELVIN).toString(),
-      'weekly': weekly?.join(),
-      'nightly': nightly?.join(),
-      'nightValue': nightValue == null ? null : (nightValue + KELVIN).toString(),
-    });
-    final bool success = result != null;
-    print("control -> $success");
-    return success;
+  /// Returns the switch setting that the sensor needs.
+  static Future<String> configSensor(String sensor) => Device.call('/config/sensor', {'sensor': sensor});
+
+  static Future<void> configWifi(String ssid, String pass) {
+    return Device.call('/config/wifi', {'ssid': ssid, 'pass': pass});
   }
 
-  static Future<Map<String, String>> debugListen() async {
-    print("listen");
-    final String result = await _request(false, '/debug/listen', null);
-    final bool success = result != null;
-    print("listen -> $result");
-    return success ? Uri.splitQueryString(result) : null;
+  static Future<List<WifiNetwork>?> wifiScan() async => WifiNetwork.parse(await _query('/wifi/scan'));
+
+  static Future<String> wifiStatus() async => (await _query('/wifi/status'))['state'] ?? '';
+
+  /// Settings by name, as they go over the network and over MQTT. Temperatures in °C.
+  static Map<String, String> controlForm({
+    bool? enabled,
+    double? controlValue,
+    double? nightValue,
+    List<String>? weekly,
+  }) {
+    String toKelvin(double celsius) => (celsius + kelvin).toStringAsFixed(2);
+
+    return {
+      if (enabled != null) 'enabled': '$enabled',
+      if (controlValue != null) 'controlValue': toKelvin(controlValue),
+      if (nightValue != null) 'nightValue': toKelvin(nightValue),
+      if (weekly != null) 'weekly': weekly.join(),
+    };
   }
+
+  /// Sends the phone's time zone along: in reach of the controller it is the right one.
+  static Future<void> control(Map<String, String> form) {
+    return Device.call('/control', {...form, 'tz': posixTimeZone()});
+  }
+
+  static Future<Map<String, String>> debugListen() => _query('/debug/listen');
 
   static Future<Map<String, String>> debugQuery() async {
-    print("query");
-    final String result = await _request(false, '/debug/query', null);
-    final bool success = result != null;
-    print("query -> $result");
-    return success ? Uri.splitQueryString(result) : null;
+    final Map<String, String> reply = await _query('/debug/query');
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
+
+    for (final String key in const ['macSTA', 'version']) {
+      if (reply[key] case final String value) {
+        await prefs.setString('/debug/query/$key', value);
+      }
+    }
+
+    return reply;
   }
 
-  static Future<bool> restart() async {
-    print("restart");
-    final String result = await _request(true, '/restart', null);
-    final bool success = result != null;
-    print("restart -> $success");
-    return success;
+  static Future<List<LogEntry>> log() async => LogEntry.parse(await Device.call('/log'));
+
+  /// Removes this phone, or every phone, from the controller.
+  static Future<void> forget({bool all = false}) async {
+    await Device.call('/pair/forget', {if (all) 'all': '1'});
+    await Pairing.save(null);
   }
 
-  static Future<bool> update() async {
-    print("update");
-    final String result = await _request(true, '/update', null);
-    final bool success = result != null;
-    print("update -> $success");
-    return success;
+  static Future<void> factoryReset() async {
+    await Device.call('/factory-reset');
+    await Pairing.save(null);
   }
 
-  static Future<bool> submitFeedback(final String message, final String contactMethod) async {
-    print("submitFeedback <- ${message?.length} characters");
-    final String result = await Http.requestPostJson('https://www.bavartec.de/php/feedback.php', {
+  static Future<void> restart() => Device.call('/restart');
+
+  static Future<void> update() => Device.call('/update');
+
+  static Future<bool> submitFeedback(String message, String contactMethod) async {
+    final HttpResult? result = await postJson('https://www.bavartec.de/php/feedback.php', {
       'message': message,
       'contactMethod': contactMethod,
     });
-    final bool success = result != null;
-    print("submitFeedback -> $success");
-    return success;
+    return result != null && (result.status == 200 || result.status == 204);
+  }
+
+  static Future<HttpResult?> postJson(String url, Map<String, String> data) {
+    return Http.send('POST', url, body: jsonEncode(data), headers: {'content-type': 'application/json'});
   }
 }

@@ -1,54 +1,51 @@
+import 'dart:async';
+
 import 'package:bavartec_stc/common.dart';
-import 'package:flutter/material.dart';
+import 'package:bavartec_stc/monitor.dart';
+import 'package:material_ui/material_ui.dart';
 
-typedef Action(BuildContext context);
-
+/// Entry of a menu: opens the page [route], or runs [action].
 class MyIndex {
-  MyIndex({
-    @required this.route,
-    this.action,
-  });
+  const MyIndex(this.route, {this.action});
 
   final String route;
-  final Action action;
+  final FutureOr<void> Function(BuildContext context)? action;
+
+  void open(BuildContext context) {
+    Monitor.instance.indicate(Light.blue);
+
+    if (action case final FutureOr<void> Function(BuildContext context) action) {
+      unawaited(Future<void>.sync(() => action(context)));
+    } else {
+      unawaited(Navigator.of(context).pushNamed(route));
+    }
+  }
 }
 
 class MyIndexPage extends StatefulWidget {
-  MyIndexPage(
-    this.indexes, {
-    Key key,
-  }) : super(key: key);
+  const MyIndexPage(this.indexes, {super.key});
 
   final List<MyIndex> indexes;
 
   @override
-  _MyIndexPageState createState() => _MyIndexPageState();
+  State<MyIndexPage> createState() => _MyIndexPageState();
 }
 
 class _MyIndexPageState extends MyState<MyIndexPage> {
   @override
-  Widget build(final BuildContext context) {
-    return IntrinsicWidth(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: widget.indexes.map((final MyIndex index) {
-          return Padding(
-            padding: const EdgeInsets.all(15.0),
-            child: OutlineButton(
-              borderSide: const BorderSide(),
-              onPressed: () {
-                if (index.action != null) {
-                  index.action(context);
-                  return;
-                }
-
-                navigate(index.route);
-              },
-              child: Text(locale().routes[index.route]),
-            ),
-          );
-        }).toList(growable: false),
+  Widget build(BuildContext context) {
+    return Center(
+      child: IntrinsicWidth(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            for (final MyIndex index in widget.indexes)
+              Padding(
+                padding: const EdgeInsets.all(15.0),
+                child: OutlinedButton(onPressed: () => index.open(context), child: Text(locale().routes[index.route]!)),
+              ),
+          ],
+        ),
       ),
     );
   }

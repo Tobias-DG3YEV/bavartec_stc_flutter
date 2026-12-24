@@ -1,25 +1,27 @@
+import 'dart:async';
+
 import 'package:bavartec_stc/api.dart';
 import 'package:bavartec_stc/common.dart';
 import 'package:bavartec_stc/components/control/bigslider.dart';
 import 'package:bavartec_stc/components/control/weekslider.dart';
-import 'package:bavartec_stc/main.dart';
+import 'package:bavartec_stc/device.dart';
+import 'package:bavartec_stc/monitor.dart';
 import 'package:bavartec_stc/mqtt.dart';
-import 'package:bavartec_stc/wifi.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-const KEY_H = '/control/valueH';
-const KEY_L = '/control/valueL';
-const KEY_WEEK_DATA = '/control/weekly';
+const String _keyH = '/control/valueH';
+const String _keyL = '/control/valueL';
+const String _keyWeek = '/control/weekly';
 
-const MIN_T = 12.0;
-const MAX_T = 28.0;
+const double _min = 12.0;
+const double _max = 28.0;
 
 class MyControlPage extends StatefulWidget {
-  MyControlPage({Key key}) : super(key: key);
+  const MyControlPage({super.key});
 
   @override
-  _MyControlPageState createState() => _MyControlPageState();
+  State<MyControlPage> createState() => _MyControlPageState();
 }
 
 class _MyControlPageState extends MyState<MyControlPage> {
@@ -30,177 +32,158 @@ class _MyControlPageState extends MyState<MyControlPage> {
 
   List<List<bool>> weekly = parseWeekly(weeklyDefault);
 
-  void _onLoad() async {
+  bool touched = false;
+  bool busy = false;
+
+  Future<void> _onLoad() async {
     final SharedPreferences prefs = await SharedPreferences.getInstance();
-    final double valueH = prefs.getDouble(KEY_H);
-    final double valueL = prefs.getDouble(KEY_L);
-    final List<String> weekly = prefs.getStringList(KEY_WEEK_DATA);
+    final List<String>? weekly = prefs.getStringList(_keyWeek);
 
     setState(() {
-      currentValueH = valueH ?? currentValueH;
-      newValueH = valueH ?? newValueH;
-      currentValueL = valueL ?? currentValueL;
-      newValueL = valueL ?? newValueL;
+      _show(prefs.getDouble(_keyH), prefs.getDouble(_keyL));
       this.weekly = weekly == null ? this.weekly : parseWeekly(weekly);
     });
+
+    // another phone may have changed them since
+    try {
+      final Map<String, String> device = await Api.debugQuery();
+      setState(() => _show(_celsius(device['controlValue']), _celsius(device['nightValue'])));
+    } on StcException {
+      // away from home: the last values that this phone sent
+    }
   }
 
-  Future<void> _save() async {
-    final SharedPreferences prefs = await SharedPreferences.getInstance();
-    await prefs.setDouble(KEY_H, newValueH);
-    await prefs.setDouble(KEY_L, newValueL);
-    await prefs.setStringList(KEY_WEEK_DATA, printWeekly(weekly));
-
-    setState(() {
-      currentValueH = newValueH;
-      currentValueL = newValueL;
-    });
+  static double? _celsius(String? value) {
+    final double? parsed = double.tryParse(value ?? '');
+    return parsed == null || parsed.isNaN ? null : (parsed - kelvin).clamp(_min, _max);
   }
 
-  void _onSync() async {
-    await _save();
-    await indicateSuccess(_sync());
+  /// Does not touch what the user has set in the meantime.
+  void _show(double? valueH, double? valueL) {
+    currentValueH = valueH ?? currentValueH;
+    currentValueL = valueL ?? currentValueL;
+
+    if (!touched) {
+      newValueH = currentValueH;
+      newValueL = currentValueL;
+    }
   }
 
-  Future<bool> _sync() async {
-    final Future<bool> localFuture = _syncLocal();
-    final Future<bool> remoteFuture = _syncRemote();
+  Future<void> _onSave() async {
+    final double valueH = newValueH;
+    final double valueL = newValueL;
+    final List<String> week = printWeekly(weekly);
 
-    final bool local = await localFuture.then((final bool success) {
-      if (success) {
-        toast(locale().submitOkLocal);
-      }
+    setState(() => busy = true);
 
-      return success;
-    });
-    final bool remote = await remoteFuture.then((final bool success) {
-      if (success) {
-        toast(locale().submitOkRemote);
-      }
+    final String? result = await attempt(() => _send(valueH, valueL, week));
 
-      return success;
-    });
+    if (result != null) {
+      final SharedPreferences prefs = await SharedPreferences.getInstance();
+      await prefs.setDouble(_keyH, valueH);
+      await prefs.setDouble(_keyL, valueL);
+      await prefs.setStringList(_keyWeek, week);
 
-    if (!local && !remote) {
-      toast(locale().submitFail);
+      setState(() {
+        currentValueH = valueH;
+        currentValueL = valueL;
+        touched = false;
+      });
+      toast(result);
     }
 
-    return local || remote;
+    setState(() => busy = false);
   }
 
-  Future<bool> _syncLocal() async {
-    if (WiFi.load() == null) {
-      toast(locale().controlNoLocal);
-      return false;
-    }
-
-    return await Api.control(
+  /// Directly if the device is in reach, otherwise over the broker. Returns the
+  /// message for the user.
+  Future<String> _send(double valueH, double valueL, List<String> week) async {
+    final String local = locale().submitOkLocal;
+    final String remote = locale().submitOkRemote;
+    final Map<String, String> form = Api.controlForm(
       enabled: true,
-      controlValue: newValueH,
-      nightValue: newValueL,
-      weekly: printWeekly(weekly),
+      controlValue: valueH,
+      nightValue: valueL,
+      weekly: week,
     );
-  }
 
-  Future<bool> _syncRemote() async {
-    if (MQTT.load() == null) {
-      toast(locale().controlNoRemote);
-      return false;
+    // looking for a device that is not there takes a while
+    if (Monitor.instance.device == Light.red && MQTT.connected()) {
+      await MQTT.publish(form);
+      return remote;
     }
 
-    if (!await MQTT.connect()) {
-      toast(locale().errorMQTTConnectionFailed);
-      return false;
+    try {
+      await Api.control(form);
+      return local;
+    } on StcException catch (e) {
+      if (e.problem != Problem.notFound) {
+        rethrow;
+      }
     }
 
-    if ((await MQTT.seed()) == null) {
-      toast(locale().errorMQTTNotSeeded);
-      MyAppState.saveDebugQuery();
-      return false;
-    }
-
-    MQTT.publish('enabled', 'true');
-    MQTT.publish('controlValue', currentValueH.toString());
-    MQTT.publish('nightValue', currentValueL.toString());
-    MQTT.publish('weekly', printWeekly(weekly).join());
-    return true;
+    await MQTT.publish(form);
+    return remote;
   }
 
   @override
   void initState() {
     super.initState();
-    _onLoad();
+    unawaited(_onLoad());
+  }
+
+  void _onChanged(VoidCallback change) {
+    indicateNull();
+    setState(() {
+      touched = true;
+      change();
+    });
   }
 
   @override
-  Widget build(final BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(5.0, 15.0, 5.0, 2.0),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: <Widget>[
-          Row(
-            children: <Widget>[
-              Expanded(
-                child: BigSlider(
-                  isHType: false,
-                  min: MIN_T,
-                  max: MAX_T,
-                  oldValue: currentValueL,
-                  newValue: newValueL,
-                  onChanged: (final double value, final bool done) {
-                    indicate(null);
-                    setState(() {
-                      if (value > newValueH) {
-                        newValueH = value;
-                      }
-                      newValueL = value;
-                    });
-                  },
-                ),
-                flex: 1,
+  Widget build(BuildContext context) {
+    return Column(
+      children: <Widget>[
+        Row(
+          children: <Widget>[
+            Expanded(
+              child: BigSlider(
+                isHType: false,
+                min: _min,
+                max: _max,
+                oldValue: currentValueL,
+                newValue: newValueL,
+                label: locale().controlNight,
+                onChanged: (double value) {
+                  _onChanged(() {
+                    newValueL = value;
+                    newValueH = value > newValueH ? value : newValueH;
+                  });
+                },
               ),
-              Expanded(
-                child: BigSlider(
-                  isHType: true,
-                  min: MIN_T,
-                  max: MAX_T,
-                  oldValue: currentValueH,
-                  newValue: newValueH,
-                  onChanged: (final double value, final bool done) {
-                    indicate(null);
-                    setState(() {
-                      if (value < newValueL) {
-                        newValueL = value;
-                      }
-                      newValueH = value;
-                    });
-                  },
-                ),
-                flex: 1,
-              ),
-            ],
-          ),
-          OutlineButton(
-            borderSide: const BorderSide(),
-            onPressed: _onSync,
-            child: Text(locale().save),
-          ),
-          const SizedBox(height: 10.0),
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 600.0),
-            child: WeekSlider(
-              times: weekly,
-              onChanged: (final List<List<bool>> times) {
-                indicateNull();
-                setState(() {
-                  weekly = times;
-                });
-              },
             ),
-          ),
-        ],
-      ),
+            Expanded(
+              child: BigSlider(
+                isHType: true,
+                min: _min,
+                max: _max,
+                oldValue: currentValueH,
+                newValue: newValueH,
+                label: locale().controlDay,
+                onChanged: (double value) {
+                  _onChanged(() {
+                    newValueH = value;
+                    newValueL = value < newValueL ? value : newValueL;
+                  });
+                },
+              ),
+            ),
+          ],
+        ),
+        OutlinedButton(onPressed: busy ? null : _onSave, child: Text(locale().save)),
+        const SizedBox(height: 10.0),
+        WeekSlider(times: weekly, onChanged: (List<List<bool>> times) => _onChanged(() => weekly = times)),
+      ],
     );
   }
 }

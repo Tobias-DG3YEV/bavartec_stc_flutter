@@ -1,146 +1,98 @@
 import 'package:bavartec_stc/api.dart';
 import 'package:bavartec_stc/common.dart';
 import 'package:bavartec_stc/components/linktext.dart';
-import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
-import 'package:url_launcher/url_launcher.dart';
+import 'package:bavartec_stc/monitor.dart';
+import 'package:material_ui/material_ui.dart';
 
 class MyFeedbackPage extends StatefulWidget {
-  MyFeedbackPage({Key key}) : super(key: key);
+  const MyFeedbackPage({super.key});
 
   @override
-  _MyFeedbackPageState createState() => _MyFeedbackPageState();
+  State<MyFeedbackPage> createState() => _MyFeedbackPageState();
 }
 
 class _MyFeedbackPageState extends MyState<MyFeedbackPage> {
-  TextEditingController messageController = TextEditingController();
-  TextEditingController contactMethodController = TextEditingController();
+  final TextEditingController messageController = TextEditingController();
+  final TextEditingController contactController = TextEditingController();
 
-  String message = '';
-  String contactMethod = '';
+  bool busy = false;
 
-  void _onSubmit() async {
-    if (message.isEmpty) {
+  Future<void> _onSubmit() async {
+    setState(() => busy = true);
+    indicate(Light.yellow);
+
+    final bool success = await Api.submitFeedback(messageController.text, contactController.text);
+
+    indicate(success ? Light.green : Light.red);
+    setState(() => busy = false);
+
+    if (!mounted) {
       return;
     }
 
-    final bool success = await indicateSuccess(Api.submitFeedback(message, contactMethod));
+    toast(success ? locale().submitOk : locale().submitFail);
 
-    if (!success) {
-      toast(locale().submitFail);
-      return;
+    if (success) {
+      _onReset();
     }
-
-    toast(locale().submitOk);
-    _onReset();
   }
 
   void _onReset() {
-    setState(() {
-      messageController.text = '';
-      contactMethodController.text = '';
-    });
+    messageController.clear();
+    contactController.clear();
   }
 
   @override
-  Widget build(final BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.all(15.0),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.start,
-        children: <Widget>[
-          const SizedBox(height: 10.0),
-          const Text(
-            "Contact Us",
-            style: TextStyle(
-              height: 0,
-              fontSize: 23,
-              fontWeight: FontWeight.normal,
-            ),
+  void dispose() {
+    messageController.dispose();
+    contactController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        Text(locale().feedbackTitle, style: Theme.of(context).textTheme.headlineSmall),
+        const SizedBox(height: 20.0),
+        TextField(
+          minLines: 4,
+          maxLines: 10,
+          controller: messageController,
+          decoration: InputDecoration(labelText: locale().feedbackMessage, border: const OutlineInputBorder()),
+        ),
+        const SizedBox(height: 10.0),
+        TextField(
+          controller: contactController,
+          keyboardType: TextInputType.emailAddress,
+          decoration: InputDecoration(
+            prefixIcon: const Icon(Icons.mail),
+            labelText: locale().feedbackContact,
+            border: const OutlineInputBorder(),
           ),
-          const SizedBox(height: 30.0),
-          TextField(
-            //设置为多行文本框：
-            minLines: 4,
-            maxLines: 10,
-            controller: messageController,
-            decoration: InputDecoration(
-              hintText: "Please input the content",
-              border: OutlineInputBorder(),
-              fillColor: Colors.white,
-              filled: true,
-            ),
-            onChanged: (final String value) {
-              setState(() {
-                message = value;
-              });
-            },
-          ),
-          const SizedBox(height: 10.0),
-          TextField(
-            controller: contactMethodController,
-            decoration: InputDecoration(
-              contentPadding: const EdgeInsets.symmetric(vertical: 0.0),
-              prefixIcon: Icon(Icons.mail),
-              border: OutlineInputBorder(),
-              hintText: "(optional) Your contact method",
-              fillColor: Colors.white,
-              filled: true,
-            ),
-            onChanged: (final String value) {
-              setState(() {
-                contactMethod = value;
-              });
-            },
-          ),
-          const SizedBox(height: 30.0),
-          LinkText(
-            builder: (final BuildContext context, final TapGestureRecognizer recognizer) {
-              return Text.rich(
-                TextSpan(
-                  children: <TextSpan>[
-                    TextSpan(
-                      text: locale().feedbackGDPR[0],
-                    ),
-                    TextSpan(
-                      text: locale().feedbackGDPR[1],
-                      style: TextStyle(color: Colors.blue),
-                      recognizer: recognizer,
-                    ),
-                    TextSpan(
-                      text: locale().feedbackGDPR[2],
-                    ),
-                  ],
-                ),
-              );
-            },
-            onTap: () {
-              launch('https://www.bavartec.de/privacy/');
-            },
-          ),
-          const SizedBox(height: 30.0),
-          Container(
-            margin: const EdgeInsets.only(top: 15.0),
-            height: 50.0,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
+        ),
+        const SizedBox(height: 20.0),
+        PrivacyText(locale().feedbackGDPR),
+        const SizedBox(height: 20.0),
+        ListenableBuilder(
+          listenable: messageController,
+          builder: (BuildContext context, Widget? _) {
+            return Wrap(
+              alignment: WrapAlignment.center,
+              spacing: 20.0,
+              runSpacing: 10.0,
               children: <Widget>[
-                OutlineButton(
-                  onPressed: _onSubmit,
+                OutlinedButton(
+                  onPressed: busy || messageController.text.trim().isEmpty ? null : _onSubmit,
                   child: Text(locale().submit),
-                  color: Colors.white,
                 ),
-                Padding(padding: const EdgeInsets.all(10.0)),
-                OutlineButton(
-                  onPressed: _onReset,
-                  child: Text(locale().reset),
-                  color: Colors.white,
-                ),
+                OutlinedButton(onPressed: _onReset, child: Text(locale().reset)),
               ],
-            ),
-          ),
-        ],
-      ),
+            );
+          },
+        ),
+      ],
     );
   }
 }

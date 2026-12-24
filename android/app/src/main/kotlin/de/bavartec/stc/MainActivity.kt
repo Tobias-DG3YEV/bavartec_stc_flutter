@@ -1,80 +1,41 @@
 package de.bavartec.stc
 
-import android.*
-import android.net.nsd.*
-import android.net.wifi.*
-import android.os.*
-import android.util.*
-import android.widget.*
-import io.flutter.app.*
-import io.flutter.plugin.common.*
-import io.flutter.plugin.common.MethodChannel.*
-import io.flutter.plugins.*
+import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodChannel
 
-class MainActivity : FlutterActivity(), MethodCallHandler {
-    companion object {
-        const val TAG = "ANDROID"
-    }
+class MainActivity : FlutterActivity() {
+    private var setupNetwork: SetupNetwork? = null
 
-    private lateinit var platform: MethodChannel
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
 
-    private lateinit var permissions: Permissions
-    private lateinit var mnsd: NSD
+        val network = SetupNetwork(applicationContext)
+        setupNetwork = network
 
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        GeneratedPluginRegistrant.registerWith(this)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "bavartec").setMethodCallHandler { call, result ->
+            when (call.method) {
+                "joinSetup" -> network.join { error ->
+                    if (error == null) result.success(null) else result.error(error, null, null)
+                }
 
-        platform = MethodChannel(flutterView, "bavartec")
-        platform.setMethodCallHandler(this)
+                "useWifi" -> {
+                    network.useWifi()
+                    result.success(null)
+                }
 
-        val wifi = applicationContext.getSystemService(WIFI_SERVICE) as WifiManager
-        val nsd = getSystemService(NSD_SERVICE) as NsdManager
+                "leaveSetup" -> {
+                    network.leave()
+                    result.success(null)
+                }
 
-        val toast = { text: String ->
-            Utils.mainLoop {
-                Toast.makeText(this, text, Toast.LENGTH_LONG).show()
+                else -> result.notImplemented()
             }
-        }
-
-        Thread.UncaughtExceptionHandler { _, e ->
-            Log.e(TAG, e.message, e)
-            toast(e.message ?: "An error occurred")
-        }
-
-        permissions = Permissions(this)
-        mnsd = NSD(nsd, wifi)
-    }
-
-    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        this.permissions.onRequestPermissionsResult(requestCode, grantResults)
-    }
-
-    override fun onMethodCall(call: MethodCall, result: Result) {
-        try {
-            onMethodCallUnsafe(call, result)
-        } catch (e: Exception) {
-            Log.e(TAG, e.message, e)
-            result.error(e.message, null, null)
         }
     }
 
-    private fun onMethodCallUnsafe(call: MethodCall, result: Result) {
-        val safeSuccess: (Any?) -> Unit = { ret ->
-            Utils.mainLoop {
-                result.success(ret)
-            }
-        }
-
-        when (call.method) {
-            "discoverWifi" -> {
-                mnsd.discoverWifi(safeSuccess)
-            }
-            "requireLocation" -> {
-                permissions.require(Manifest.permission.ACCESS_FINE_LOCATION, result::success)
-            }
-            else -> result.notImplemented()
-        }
+    override fun onDestroy() {
+        setupNetwork?.leave()
+        super.onDestroy()
     }
 }

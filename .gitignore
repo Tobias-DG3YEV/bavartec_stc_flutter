@@ -24,3 +24,14 @@
 .pub-cache/
 .pub/
 /build/
+**/ios/Flutter/.last_build_id
+.build/
+.swiftpm/
+/coverage/
+app.*.symbols
+app.*.map.json
+/android/app/debug
+/android/app/profile
+/android/app/release
+.widget_preview/
+**/failures/

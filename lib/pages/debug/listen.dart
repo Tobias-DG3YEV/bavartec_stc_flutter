@@ -1,91 +1,47 @@
-import 'dart:async';
-
 import 'package:bavartec_stc/api.dart';
 import 'package:bavartec_stc/common.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 class MyListenPage extends StatefulWidget {
-  MyListenPage({Key key}) : super(key: key);
+  const MyListenPage({super.key});
 
   @override
-  _MyListenPageState createState() => _MyListenPageState();
+  State<MyListenPage> createState() => _MyListenPageState();
 }
 
 class _MyListenPageState extends MyState<MyListenPage> {
-  String text;
+  String? text;
+  bool running = false;
 
-  Timer timer;
+  void _onStart() {
+    setState(() => running = true);
 
-  void listenStart() async {
-    if (timer != null) {
-      return;
-    }
+    // the device allows 32 calls in 10 seconds
+    poll(const Duration(seconds: 1), () async {
+      final Map<String, String>? data = await attempt(Api.debugListen);
 
-    print("listenStart");
-    setState(() {
-      text = "getting service...";
-    });
-    indicate(Light.yellow);
+      setState(() {
+        running = running && data != null;
+        text = data == null ? text : formatQueryString(data);
+      });
 
-    timer = periodic(Duration(milliseconds: 500), () async {
-      listening(await Api.debugListen());
+      return running;
     });
   }
 
-  void listening(final Map<String, String> data) {
-    indicate(data == null ? Light.red : Light.green);
-    setState(() {
-      if (data == null) {
-        text = locale().errorNoResponse;
-      } else {
-        text = formatQueryString(data);
-      }
-    });
-
-    if (data == null) {
-      listenStop();
-    }
-  }
-
-  void listenStop() async {
-    if (timer == null) {
-      return;
-    }
-
-    print("listenStop");
-    timer.cancel();
-    timer = null;
+  void _onStop() {
+    stopPolling();
     indicateNull();
+    setState(() => running = false);
   }
 
   @override
-  Widget build(final BuildContext context) {
+  Widget build(BuildContext context) {
     return Column(
-      mainAxisAlignment: MainAxisAlignment.center,
       children: <Widget>[
-        Text(text ?? "</>"),
+        Text(text ?? '...'),
         const SizedBox(height: 30.0),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: <Widget>[
-            Padding(
-              padding: const EdgeInsets.all(15.0),
-              child: OutlineButton(
-                borderSide: const BorderSide(),
-                onPressed: listenStart,
-                child: Text(locale().start),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.all(15.0),
-              child: OutlineButton(
-                borderSide: const BorderSide(),
-                onPressed: listenStop,
-                child: Text(locale().stop),
-              ),
-            ),
-          ],
-        ),
+        OutlinedButton(onPressed: running ? _onStop : _onStart, child: Text(running ? locale().stop : locale().start)),
       ],
     );
   }

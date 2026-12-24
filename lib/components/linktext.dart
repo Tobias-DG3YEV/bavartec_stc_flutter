@@ -1,38 +1,41 @@
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
 
-class LinkText extends StatefulWidget {
-  LinkText({
-    Key key,
-    @required this.builder,
-    @required this.onTap,
-  }) : super(key: key);
+/// Text of three parts, the middle one of which is a link to the privacy policy.
+class PrivacyText extends StatefulWidget {
+  const PrivacyText(this.parts, {super.key});
 
-  final Widget Function(BuildContext, TapGestureRecognizer) builder;
-
-  final void Function() onTap;
+  final List<String> parts;
 
   @override
-  LinkTextState createState() => LinkTextState();
+  State<PrivacyText> createState() => _PrivacyTextState();
 }
 
-class LinkTextState extends State<LinkText> {
-  TapGestureRecognizer recognizer;
-
-  @override
-  void initState() {
-    super.initState();
-    recognizer = TapGestureRecognizer()..onTap = widget.onTap;
-  }
+class _PrivacyTextState extends State<PrivacyText> {
+  final TapGestureRecognizer _recognizer = TapGestureRecognizer()
+    ..onTap = () => launchUrl(Uri.parse('https://www.bavartec.de/privacy/'));
 
   @override
   void dispose() {
-    recognizer.dispose();
+    _recognizer.dispose();
     super.dispose();
   }
 
   @override
-  Widget build(final BuildContext context) {
-    return widget.builder(context, recognizer);
+  Widget build(BuildContext context) {
+    return Text.rich(
+      TextSpan(
+        children: <TextSpan>[
+          TextSpan(text: widget.parts[0].replaceAll('\n', ' ')),
+          TextSpan(
+            text: widget.parts[1],
+            style: TextStyle(color: Theme.of(context).colorScheme.primary, decoration: TextDecoration.underline),
+            recognizer: _recognizer,
+          ),
+          TextSpan(text: widget.parts[2]),
+        ],
+      ),
+    );
   }
 }
