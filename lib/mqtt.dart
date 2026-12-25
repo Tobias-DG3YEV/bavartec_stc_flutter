@@ -16,8 +16,13 @@ import 'package:shared_preferences/shared_preferences.dart';
 class MQTT {
   MQTT({this.server = '', this.port, this.user = '', this.pass = ''});
 
-  static const String defaultServer = 'mqtt.bavartec.de';
+  /// Runs stc-server with "registration on". Everybody can run their own.
+  static const String defaultServer = 'mqtt.cartain.de';
+
+  /// The default until 2026. Switched off: nobody must send a password there any more.
+  static const String _formerServer = 'mqtt.bavartec.de';
   static const int defaultPort = 8883;
+  static const String privacyPage = 'https://cartain.de/de/datenschutzerklaerung';
 
   String server;
   int? port;
@@ -34,7 +39,7 @@ class MQTT {
     final SharedPreferences prefs = await SharedPreferences.getInstance();
     final String? server = prefs.getString('/config/mqtt/server');
 
-    if (server == null) {
+    if (server == null || server == _formerServer) {
       return null;
     }
 
@@ -132,8 +137,22 @@ class MQTT {
       return false;
     }
 
-    final int port = config.port ?? defaultPort;
-    final MqttServerClient client = MqttServerClient.withPort(config.server, await _clientId(), port)
+    final MqttServerClient client = await config._open(await _clientId());
+
+    if (client.connectionStatus?.state != MqttConnectionState.connected) {
+      final int wait = 1000 << min(_failures++, 6);
+      _nextTry = DateTime.now().add(Duration(milliseconds: wait + Random().nextInt(wait)));
+      return false;
+    }
+
+    _client = client;
+    _failures = 0;
+    return true;
+  }
+
+  Future<MqttServerClient> _open(String id) async {
+    final int port = this.port ?? defaultPort;
+    final MqttServerClient client = MqttServerClient.withPort(server, id, port)
       ..secure = _secure(port)
       ..keepAlivePeriod = 60
       ..connectTimeoutPeriod = 8000
@@ -147,20 +166,38 @@ class MQTT {
     };
 
     try {
-      await client.connect(config.user, config.pass);
+      await client.connect(user, pass);
     } on Exception {
       client.disconnect();
     }
 
-    if (client.connectionStatus?.state != MqttConnectionState.connected) {
-      final int wait = 1000 << min(_failures++, 6);
-      _nextTry = DateTime.now().add(Duration(milliseconds: wait + Random().nextInt(wait)));
-      return false;
+    return client;
+  }
+
+  /// Logs in once, without keeping the connection. Throws what is wrong.
+  Future<void> check() async {
+    if (_secure(port ?? defaultPort)) {
+      try {
+        // the MQTT library does not tell a bad certificate from a wrong address
+        (await SecureSocket.connect(server, port ?? defaultPort, timeout: const Duration(seconds: 8))).destroy();
+      } on TlsException {
+        throw const StcException(Problem.mqttCertificate);
+      } on Exception {
+        throw const StcException(Problem.mqttFailed);
+      }
     }
 
-    _client = client;
-    _failures = 0;
-    return true;
+    final MqttServerClient client = await _open('stc${toHex(randomBytes(10))}');
+    final MqttClientConnectionStatus? status = client.connectionStatus;
+    final bool good = status?.state == MqttConnectionState.connected;
+    client.disconnect();
+
+    if (!good) {
+      throw StcException(switch (status?.returnCode) {
+        MqttConnectReturnCode.badUsernameOrPassword || MqttConnectReturnCode.notAuthorized => Problem.mqttLogin,
+        _ => Problem.mqttFailed,
+      });
+    }
   }
 
   static void disconnect() {
@@ -242,7 +279,7 @@ class MQTT {
 
   /// The server's answer is one of the keys under 'api' in i18n.dart.
   Future<String> _account(String action) async {
-    final HttpResult? result = await Api.postJson('https://api.mqtt.bavartec.de/$action', {'user': user, 'pass': pass});
-    return result != null && result.status == 200 ? result.body.trim() : 'no-response';
+    final HttpResult? result = await Api.postJson('https://$defaultServer/$action', {'user': user, 'pass': pass});
+    return result?.body.trim() ?? 'no-response';
   }
 }

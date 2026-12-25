@@ -11,7 +11,7 @@ The app needs firmware with protocol STC2. It does not talk to older firmware, a
 | Config WiFi | Joins the network the box opens after its button was held for 3 s, pairs, and gives it the home Wi-Fi |
 | Pair | Adds another phone (up to four) |
 | Config Sensor | Finds the sensor type by measuring, shows how to set the switches, checks the result |
-| Config MQTT | Remote control over the BavarTec server or one of your own |
+| Config MQTT | Remote control over `mqtt.cartain.de` or a server of your own ([stc-server](https://github.com/Tobias-DG3YEV/stc-server)) |
 | Control | Day and night temperature, week plan. Directly in the home network, otherwise over MQTT |
 | Security | Number of paired phones, event log of the box, remove phones, factory reset |
 
@@ -48,8 +48,8 @@ For the App Store:
   implementation of published algorithms (X25519, HKDF-SHA256, ChaCha20-Poly1305) beside
   that of iOS. Answer the questions yourself; the project does not set
   `ITSAppUsesNonExemptEncryption`.
-* **Privacy.** Nothing is used for tracking. BavarTec receives the account name if the user
-  registers for the MQTT server, and message and contact if they send feedback. This is also
+* **Privacy.** Nothing is used for tracking. The operator of `mqtt.cartain.de` receives the account
+  name if the user registers there, and BavarTec message and contact if they send feedback. This is also
   in `ios/Runner/PrivacyInfo.xcprivacy`; the answers in App Store Connect must match.
 * **Review.** The reviewers have no box. Describe that, and add a video of the setup.
 
@@ -73,5 +73,11 @@ whole app against the real firmware code:
     STC_EMULATOR=/path/to/stc flutter test
     STC_EMULATOR=... STC_SCREENSHOTS=/existing/directory \
       STC_FONTS=<flutter>/bin/cache/artifacts/material_fonts flutter test test/app_test.dart
+
+With a running `stc-server` and an account on it, `test/server_test.dart` controls the emulated box over
+that server. The directory holds the certificate of the authority (`ca.crt`) and a file system for the
+box with it (`spiffs.bin`):
+
+    STC_EMULATOR=... STC_SERVER=name:user:password STC_SERVER_CA=/directory flutter test test/server_test.dart
 
 `tools/make_vectors.py` renews the test vectors, `tools/dip_sim.py` checks the switch detection.

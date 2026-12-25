@@ -17,11 +17,14 @@ class Emulator {
 
   String get address => '127.0.0.1:${_shift + 80}';
 
-  static Future<Emulator> create() async {
+  /// [files] is an image of its file system, which holds the certificate authorities.
+  static Future<Emulator> create({File? files}) async {
     final Directory directory = await Directory.systemTemp.createTemp('stc');
     final Emulator emulator = Emulator._(directory, 21000 + Random().nextInt(20000));
     File('${directory.path}/eeprom').writeAsBytesSync(List<int>.filled(4096, 0xff));
     emulator.set('networks', 'HomeNet\tsecret pass&1=%\t-50\nCafé\t-\t-70\n');
+    Directory('${directory.path}/files').createSync();
+    await files?.copy('${directory.path}/files/stc-spiffs64KB');
     await emulator.start();
     return emulator;
   }
@@ -30,7 +33,7 @@ class Emulator {
     // the emulated serial port must not be a pipe
     _process = await Process.start(
       'sh',
-      ['-c', 'exec "$binary" -s $_shift -l -i lo -S 64 -L 0 < /dev/null >> log 2>&1'],
+      ['-c', 'exec "$binary" -s $_shift -l -i lo -S 64 -L 0 -P "\$PWD/files" < /dev/null >> log 2>&1'],
       workingDirectory: directory.path,
       environment: {'STC_EMU_SPEED': '$speed'},
     );

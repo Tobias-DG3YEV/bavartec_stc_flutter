@@ -20,6 +20,8 @@ enum Problem {
   unsupported,
   mqttMissing,
   mqttFailed,
+  mqttLogin,
+  mqttCertificate,
   mqttDevice,
 }
 

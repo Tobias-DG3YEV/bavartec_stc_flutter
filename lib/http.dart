@@ -12,7 +12,12 @@ class HttpResult {
 }
 
 class Http {
-  static final Client _client = IOClient(HttpClient()..connectionTimeout = const Duration(seconds: 4));
+  // the controller hangs up after 2 s without a request; be earlier
+  static final Client _client = IOClient(
+    HttpClient()
+      ..connectionTimeout = const Duration(seconds: 4)
+      ..idleTimeout = const Duration(seconds: 1),
+  );
 
   /// application/x-www-form-urlencoded; entries without a value are left out.
   static String urlEncode(Map<String, String?> data) {
@@ -29,6 +34,7 @@ class Http {
     String? body,
     Map<String, String>? headers,
     Duration timeout = const Duration(seconds: 8),
+    bool again = true,
   }) async {
     final Uri uri = Uri.parse(url);
 
@@ -42,7 +48,8 @@ class Http {
     } on TimeoutException {
       return null;
     } on ClientException {
-      return null;
+      // A server may hang up on an idle connection just when it is used again.
+      return method == 'GET' && again ? send(method, url, headers: headers, timeout: timeout, again: false) : null;
     } on IOException {
       return null;
     }

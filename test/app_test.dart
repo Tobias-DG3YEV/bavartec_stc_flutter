@@ -246,7 +246,7 @@ void main() {
     // --- remote control
     await open(tester, '/config/mqtt');
     await shoot(tester, '11-mqtt');
-    await tap(tester, find.text('BavarTec'));
+    await tap(tester, find.text(MQTT.defaultServer));
     await tap(tester, find.text(text.custom).last);
     await tester.enterText(find.widgetWithText(TextField, text.server), '127.0.0.1');
     await tester.enterText(find.widgetWithText(TextField, text.port), '${broker.port}');

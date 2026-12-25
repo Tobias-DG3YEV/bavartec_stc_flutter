@@ -22,7 +22,7 @@ class _MyConfigMQTTPageState extends MyState<MyConfigMQTTPage> {
   final TextEditingController userController = TextEditingController();
   final TextEditingController passController = TextEditingController();
 
-  /// The account is at BavarTec's broker, not at one of the user's own.
+  /// The account is at the default server, not at one of the user's own.
   bool provider = true;
   bool busy = false;
 
@@ -79,7 +79,8 @@ class _MyConfigMQTTPageState extends MyState<MyConfigMQTTPage> {
       return;
     }
 
-    if (!await succeeds(() => Api.configMQTT(config))) {
+    // a mistyped password would otherwise only show when the user is far from home
+    if (!await succeeds(config.check) || !await succeeds(() => Api.configMQTT(config))) {
       return;
     }
 
@@ -152,7 +153,7 @@ class _MyConfigMQTTPageState extends MyState<MyConfigMQTTPage> {
             isExpanded: true,
             underline: const SizedBox(),
             items: [
-              const DropdownMenuItem<bool>(value: true, child: Text('BavarTec')),
+              const DropdownMenuItem<bool>(value: true, child: Text(MQTT.defaultServer)),
               DropdownMenuItem<bool>(value: false, child: Text(locale().custom)),
             ],
             onChanged: (bool? value) => setState(() => provider = value!),
@@ -166,7 +167,8 @@ class _MyConfigMQTTPageState extends MyState<MyConfigMQTTPage> {
         _field(userController, locale().username, 31),
         PasswordField(controller: passController),
         const SizedBox(height: 15.0),
-        if (provider) PrivacyText(locale().configMQTTGDPRSubmit),
+        if (provider) PrivacyText(locale().configMQTTGDPRSubmit, page: MQTT.privacyPage),
+        if (!provider) Text(locale().configMQTTCustom),
         const SizedBox(height: 15.0),
         Center(
           child: OutlinedButton(onPressed: busy ? null : () => _run(_onSubmit), child: Text(locale().submit)),

@@ -43,6 +43,8 @@ class MyLocalizations {
 
   String get cancel => _get()['cancel'] as String;
 
+  String get configMQTTCustom => _get()['config']['mqtt']['custom'] as String;
+
   String get configMQTTGDPRCancel => _get()['config']['mqtt']['gdpr']['cancel'] as String;
 
   String get configMQTTGDPRReset => _get()['config']['mqtt']['gdpr']['reset'] as String;
@@ -263,13 +265,16 @@ Web: https://www.bavartec.de""",
       'register': {
         'no-response': "no response",
         'password-invalid': "password invalid; must be 8-32 ASCII characters (letters, digits, special symbols)",
+        'server-full': "the server accepts no new accounts at the moment",
         'success': "registration completed",
+        'try-later': "too many attempts, please try again later",
         'username-conflict': "username already taken or password wrong",
-        'username-invalid': "username invalid; must be 8-32 letters and/or digits",
+        'username-invalid': "username invalid; must be 8-31 letters and/or digits",
       },
       'unregister': {
         'no-response': "no response",
         'success': "registration canceled",
+        'try-later': "too many attempts, please try again later",
         'unknown-username': "username not registered",
         'wrong-password': "wrong password",
       },
@@ -278,10 +283,11 @@ Web: https://www.bavartec.de""",
     'cancel': "Cancel",
     'config': {
       'mqtt': {
+        'custom': """
+Remote control over a server of your own: install "stc-server" on a computer with Debian, create an account there, and enter it here.""",
         'gdpr': {
           'cancel': """
-Do you wish to withdraw your consent and cancel your MQTT registration?
-Due to caching, our server might still accept your credentials for some time.""",
+Do you wish to withdraw your consent and delete your account on the server?""",
           'reset': """
 When resetting this form, you can withdraw your consent to the processing of your data,
 in the context of the usage of our MQTT server, if such was previously given.""",
@@ -382,7 +388,9 @@ Please refer to our """,
       'local-network': "On an iPhone or iPad, also check that this app may use the local network: Settings > Privacy & Security > Local Network.",
       'locked': "Too many failed attempts. The device blocks this phone for up to 15 minutes.",
       'mqttDevice': "Open the app once on the same Wi-Fi network as the device before using remote control",
+      'mqttCertificate': "The certificate of the server is not valid for this address",
       'mqttFailed': "No connection to the MQTT server",
+      'mqttLogin': "The server refuses this username or password",
       'mqttMissing': "Device not in reach, and remote control (MQTT) is not set up",
       'notFound': "Device not found. Is it switched on, and is this phone on the same Wi-Fi network?",
       'pairingClosed': "The device does not accept new phones now. Hold its button for 3 seconds.",
@@ -486,13 +494,16 @@ Web: https://www.bavartec.de""",
       'register': {
         'no-response': "Keine Antwort",
         'password-invalid': "Passwort ungültig; muss 8-32 ASCII Zeichen sein (Buchstaben, Ziffern, Sonderzeichen)",
+        'server-full': "Der Server nimmt zurzeit keine neuen Konten an",
         'success': "Registrierung abgeschlossen",
+        'try-later': "Zu viele Versuche, bitte später erneut versuchen",
         'username-conflict': "Nutzername bereits vergeben oder Passwort falsch",
-        'username-invalid': "Nutzername ungültig; muss 8-32 Buchstaben und/oder Ziffern sein",
+        'username-invalid': "Nutzername ungültig; muss 8-31 Buchstaben und/oder Ziffern sein",
       },
       'unregister': {
         'no-response': "Keine Antwort",
         'success': "Registrierung aufgehoben",
+        'try-later': "Zu viele Versuche, bitte später erneut versuchen",
         'unknown-username': "Nutzername nicht registriert",
         'wrong-password': "Falsches Passwort",
       },
@@ -501,10 +512,11 @@ Web: https://www.bavartec.de""",
     'cancel': "Abbrechen",
     'config': {
       'mqtt': {
+        'custom': """
+Fernsteuerung über einen eigenen Server: Installieren Sie "stc-server" auf einem Rechner mit Debian, legen Sie dort ein Konto an und tragen Sie es hier ein.""",
         'gdpr': {
           'cancel': """
-Wünschen Sie, ihre Einwilligung zu widerrufen und ihre MQTT-Registrierung aufzuheben?
-Aufgrund von Caching akzeptiert unser Server möglicherweise noch für eine Weile ihre Zugangsdaten.""",
+Möchten Sie Ihre Einwilligung widerrufen und Ihr Konto auf dem Server löschen?""",
           'reset': """
 Beim Zurücksetzen dieses Formulars können Sie Ihre Einwilligung zur Verarbeitung Ihrer Daten widerrufen,
 im Rahmen der Nutzung unseres MQTT-Servers, falls eine solche zuvor abgegeben wurde.""",
@@ -605,7 +617,9 @@ Bitte entnehmen Sie unserer """,
       'local-network': "Prüfen Sie auf iPhone und iPad auch, ob diese App das lokale Netzwerk nutzen darf: Einstellungen > Datenschutz & Sicherheit > Lokales Netzwerk.",
       'locked': "Zu viele Fehlversuche. Das Gerät sperrt dieses Smartphone für bis zu 15 Minuten.",
       'mqttDevice': "Öffnen Sie die App vor der Fernsteuerung einmal im selben WLAN wie das Gerät",
+      'mqttCertificate': "Das Zertifikat des Servers ist für diese Adresse nicht gültig",
       'mqttFailed': "Keine Verbindung zum MQTT-Server",
+      'mqttLogin': "Der Server lehnt Nutzername oder Passwort ab",
       'mqttMissing': "Gerät nicht erreichbar, und die Fernsteuerung (MQTT) ist nicht eingerichtet",
       'notFound': "Gerät nicht gefunden. Ist es eingeschaltet und dieses Smartphone im selben WLAN?",
       'pairingClosed': "Das Gerät nimmt gerade keine neuen Smartphones an. Halten Sie seine Taste 3 Sekunden gedrückt.",
